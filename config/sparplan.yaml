@@ -1,0 +1,120 @@
+# ===========================================================================
+# ETF-Sparplan-Simulation (Tab „Sparplan“ im Dashboard)
+# ---------------------------------------------------------------------------
+# Alles hier lässt sich ohne Codeänderung anpassen. Das Dashboard liest die
+# Datei bei jedem Aufruf neu (der Ordner ist in den Container gemountet) –
+# Speichern und die Seite neu laden reicht, kein Neustart nötig.
+#
+# Prozentwerte immer als Zahl ohne %-Zeichen (60 = 60 %).
+# Daten im Format JJJJ-MM-TT.
+# ===========================================================================
+
+sparplan:
+  # Gesamtrate pro Monat in Euro (wird anhand der Gewichte aufgeteilt).
+  rate_total: 200
+  # Erste Ausführung: Monat (JJJJ-MM) oder exaktes Datum (JJJJ-MM-TT).
+  # Liegt der Start in der Vergangenheit, werden alle Ausführungen seitdem
+  # rückwirkend mit den echten Schlusskursen simuliert.
+  start: 2026-11
+  # Ausführungstag im Monat (Trade Republic: 1 oder 15). Fällt er auf ein
+  # Wochenende oder einen Xetra-Feiertag, gilt der nächste Handelstag.
+  execution_day: 1
+  # Ordergebühr pro Ausführung und ETF in Euro (wird von der Rate abgezogen).
+  fee_per_order: 0
+  # Nachkommastellen für Bruchstücke.
+  share_decimals: 6
+  # Jährliche Erhöhung am 1. Januar. Die Gewichte bleiben gleich.
+  annual_increase:
+    enabled: true
+    percent: 10
+
+person:
+  # Für die Umstiegsregel (Alter). Quelle: Second Brain, „00 Kontext/Über mich“.
+  birthdate: 2009-06-06
+
+# Die ETFs des Sparplans. Gewichte müssen zusammen 100 ergeben.
+# ticker = Yahoo-Finance-Schreibweise (.DE = Xetra, Kurse in EUR).
+# Prüfen mit: npm run sparplan:check-tickers -w server  (siehe README)
+etfs:
+  - id: nasdaq100
+    name: Invesco EQQQ Nasdaq-100 UCITS ETF (Acc)
+    short: Nasdaq-100
+    isin: IE00BFZXGZ54
+    ticker: EQQB.DE
+    weight: 60
+  - id: acwi
+    name: SPDR MSCI ACWI IMI UCITS ETF (Acc)
+    short: ACWI IMI
+    isin: IE00B3YLTY66
+    ticker: SPYI.DE
+    weight: 40
+
+# Index für die Nachkauf-Regel (Punkte, nicht der ETF).
+index:
+  name: Nasdaq-100
+  ticker: ^NDX
+
+rules:
+  # Ist- vs. Soll-Gewichtung. Ab dieser Abweichung (Prozentpunkte) kommt ein
+  # Vorschlag für neue Sparraten. Verkäufe werden nie vorgeschlagen.
+  rebalance:
+    threshold_pp: 5
+    # Über wie viele Monate sich die Gewichte wieder angleichen sollen.
+    horizon_months: 6
+
+  # Abstand des Index zum Allzeithoch. Jede Schwelle meldet sich einmal pro
+  # Abschwung; ein neues Allzeithoch setzt alles zurück, ein erfasster
+  # Nachkauf hakt die jeweils älteste offene Schwelle ab.
+  nachkauf:
+    thresholds:
+      - drawdown: -20
+        title: "Nachkauf-Schwelle 1 erreicht: einmalig zusätzlich kaufen"
+      - drawdown: -30
+        title: "Nachkauf-Schwelle 2 erreicht"
+
+  # Umstieg auf neue Gewichte – was zuerst eintritt.
+  umstieg:
+    depot_value: 10000
+    age: 25
+    target_weights:
+      nasdaq100: 50
+      acwi: 50
+
+  # In diesem Monat erinnert das Dashboard an die Erhöhung zum 1. Januar.
+  increase_reminder_month: 12
+
+  # Liegt das Depot so weit unter seinem Höchststand, kommt ein ruhiger Hinweis.
+  never_sell:
+    drawdown: -20
+
+projection:
+  years_default: 20
+  years_min: 5
+  years_max: 40
+  # Auswahl im Regler (zusätzlich immer die aktuelle Rate).
+  rates: [100, 150, 200, 300, 500]
+  # Rendite p. a. je Phase; die letzte Phase gilt für den Rest der Laufzeit.
+  scenarios:
+    - id: normal
+      name: Normal
+      phases:
+        - rate: 8.6
+    - id: boom
+      name: Tech-Boom
+      phases:
+        - rate: 13
+    - id: blase
+      name: Tech-Blase platzt
+      phases:
+        - years: 10
+          rate: -1.2
+        - rate: 8.6
+
+# Wichtige Termine mit Countdown.
+termine:
+  - date: 2026-12-10
+    title: "Depot-Check nach Fed-Entscheid: nur prüfen, nicht umschichten"
+
+# Zusätzliche Tage ohne Ausführung (JJJJ-MM-TT), falls Xetra einmal außer-
+# planmäßig schließt. Die regulären Xetra-Feiertage sind schon eingebaut.
+extra_holidays: []

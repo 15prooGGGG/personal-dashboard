@@ -5,7 +5,7 @@
 // echter Inhalt gebaut wird (siehe App.tsx / PlaceholderSection).
 // ===========================================================================
 import type { IconComponent } from './types.ts'
-import { HomeIcon, ChartIcon, StarIcon, CalendarIcon, MailIcon, GlobeIcon, TrendingIcon, TodoIcon, VaultIcon, SchoolIcon, BookIcon, TimetableIcon, MoonIcon } from './components/icons.tsx'
+import { HomeIcon, ChartIcon, StarIcon, CalendarIcon, MailIcon, GlobeIcon, TrendingIcon, TodoIcon, VaultIcon, SchoolIcon, BookIcon, TimetableIcon, MoonIcon, SavingsIcon } from './components/icons.tsx'
 
 export interface NavItem {
   id: string
@@ -18,6 +18,7 @@ export const NAV: NavItem[] = [
   { id: 'sleep', label: 'Schlaf', icon: MoonIcon },
   { id: 'stocks', label: 'Aktien', icon: ChartIcon },
   { id: 'watchlist', label: 'Watchlist', icon: StarIcon },
+  { id: 'sparplan', label: 'Sparplan', icon: SavingsIcon },
   { id: 'stundenplan', label: 'Stundenplan', icon: TimetableIcon },
   { id: 'substitutions', label: 'Vertretung', icon: SchoolIcon },
   { id: 'calendar', label: 'Kalender', icon: CalendarIcon },

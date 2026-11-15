@@ -59,7 +59,7 @@ function makeCache(ttl) {
 const quoteCache = makeCache(60 * 1000)
 const historyCache = makeCache(10 * 60 * 1000)
 
-async function yahoo(url) {
+export async function yahoo(url) {
   const s = await getSession()
   let res = await fetch(url + (url.includes('?') ? '&' : '?') + 'crumb=' + encodeURIComponent(s.crumb), {
     headers: { 'User-Agent': UA, Cookie: s.cookie }

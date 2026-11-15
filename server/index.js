@@ -39,6 +39,7 @@ import { buildPlanContext, aiJob } from './day-plan-context.js'
 import { currentAdvice, saveResult, requestRun, markRunnerSeen } from './ai-coach.js'
 import { aiMessage } from './notify/index.js'
 import { sendSignal, isConfigured as signalReady } from './integrations/signal.js'
+import { sparplanRouter, startPriceScheduler } from './sparplan/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -49,6 +50,9 @@ app.use(express.json())
 // ---------------------------------------------------------------------------
 // API-Routen
 // ---------------------------------------------------------------------------
+// ETF-Sparplan-Simulation (Tab „Sparplan“), siehe server/sparplan/.
+app.use('/api/sparplan', sparplanRouter())
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString(), uptime: process.uptime() })
 })
@@ -592,4 +596,5 @@ if (hasBuild) {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Personal Dashboard läuft auf http://0.0.0.0:${PORT}`)
   setupNotifications()
+  startPriceScheduler()
 })

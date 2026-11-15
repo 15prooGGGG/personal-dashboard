@@ -151,3 +151,14 @@ export const ChartIcon = (p: P) => (
     <path d="m7 14 3-3 3 3 4-5" />
   </svg>
 )
+// Sparplan: Münzstapel mit Wachstumspfeil.
+export const SavingsIcon = (p: P) => (
+  <svg {...base(p)}>
+    <ellipse cx="9" cy="17" rx="5" ry="2" />
+    <path d="M4 17v-3c0 1.1 2.24 2 5 2s5-.9 5-2v3" />
+    <path d="M4 14v-3c0 1.1 2.24 2 5 2s5-.9 5-2v3" />
+    <ellipse cx="9" cy="11" rx="5" ry="2" />
+    <path d="m15 8 3-3 3 3" />
+    <path d="M18 5v9" />
+  </svg>
+)

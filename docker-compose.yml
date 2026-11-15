@@ -19,6 +19,10 @@ services:
     volumes:
       # Persistente To-Do-Liste (überlebt Rebuilds/Neustarts).
       - ./data:/app/data
+      # Sparplan-Simulation: config/sparplan.yaml (Raten, ETFs, Regeln). Wird
+      # bei jedem Aufruf neu gelesen – Datei speichern, Seite neu laden.
+      # Kurse + Nachkäufe liegen in ./data/sparplan.sqlite.
+      - ./config:/app/config:ro
       # Obsidian-Vault, per Syncthing vom Mac gespiegelt. Nur lesend – das
       # Dashboard fasst deine Notizen nicht an.
       - ./vault:/app/vault:ro

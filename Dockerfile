@@ -24,6 +24,9 @@ RUN cd server && npm install --omit=dev
 
 # Server-Code und gebautes Frontend übernehmen.
 COPY server ./server
+# Sparplan-Config als Rückfall im Image; im Betrieb per Volume gemountet
+# (docker-compose.yml), damit Änderungen ohne Rebuild wirken.
+COPY config ./config
 COPY --from=build /app/client/dist ./client/dist
 
 EXPOSE 3000

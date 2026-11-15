@@ -85,3 +85,127 @@ Inter (UI). Tokens siehe `client/src/index.css`.
    → Er erscheint sofort in der Leiste und zeigt eine Platzhalter-Seite.
 2. Echten Inhalt bauen: eine Bereichs-Komponente erstellen und in `App.tsx`
    statt der `PlaceholderSection` für diese `id` rendern.
+
+## ETF-Sparplan-Simulation (Tab „Sparplan“)
+
+Simuliert den Trade-Republic-Sparplan mit echten Tagesschlusskursen. Es gibt
+**keine** Verbindung zu Trade Republic: keine Zugangsdaten, kein Scraping.
+Alle Werte sind vor Steuern.
+
+### Start
+
+```bash
+docker compose up -d --build
+```
+
+Danach im Dashboard links auf **Sparplan** gehen. Beim ersten Start lädt der Server die
+komplette Kurshistorie (dauert ein paar Sekunden), danach einmal täglich um 22:45
+Berliner Zeit nach US-Börsenschluss. „Jetzt aktualisieren“ unten auf der Seite
+holt die Kurse sofort.
+
+### Config ändern
+
+Alles steht in `config/sparplan.yaml`: Rate, Startdatum, Ausführungstag (1 oder
+15), jährliche Erhöhung, Gebühr, ETFs mit Gewichten, Index, Regeln und Schwellen,
+Hochrechnungs-Szenarien und Termine. Der Ordner ist nur lesend in den Container
+gemountet und wird bei jedem Aufruf neu gelesen: Datei speichern, Seite neu laden,
+fertig (kein Neustart nötig). Bei einem Fehler (z. B. Gewichte ≠ 100) zeigt der Tab
+die Fehlermeldung an.
+
+Einen weiteren ETF fügst du als neuen Eintrag unter `etfs:` hinzu (die Gewichte
+müssen zusammen 100 ergeben). Seine Kurshistorie wird beim nächsten Abruf geladen.
+
+### Nachkauf erfassen
+
+Im Tab unter „Ausführungen und Nachkäufe“ Datum, ETF und Betrag eintragen und auf
+**Speichern** tippen. Der Nachkauf zählt zu den Anteilen, zu den Einzahlungen und
+zur XIRR und hakt eine offene Nachkauf-Schwelle ab. Löschen über das × in der
+Tabelle. Per API geht es auch so:
+
+```bash
+curl -X POST -H 'Content-Type: application/json' -d '{"date":"2026-12-03","etfId":"nasdaq100","amount":100}' http://localhost:3000/api/sparplan/buys
+```
+
+### Ticker prüfen
+
+```bash
+docker compose exec dashboard node server/sparplan/check-tickers.js
+```
+
+Das Skript sucht die ISIN bei Yahoo und vergleicht den letzten Yahoo-Schlusskurs
+mit dem Xetra-Kurs von onvista als zweiter Quelle (Toleranz 1,5 %). Stand
+15.11.2026:
+
+| ETF | ISIN | Ticker | Yahoo 13.11. | onvista Xetra |
+|---|---|---|---|---|
+| Invesco EQQQ Nasdaq-100 (Acc) | IE00BFZXGZ54 | `EQQB.DE` | 431,35 € | 431,35 € (Symbol EQQB) |
+| SPDR MSCI ACWI IMI (Acc) | IE00B3YLTY66 | `SPYI.DE` | 11,694 € | 11,744 € (Spätkurs, 0,43 %) |
+| Nasdaq-100 Index | – | `^NDX` | 27.943,74 Pkt. | – |
+
+### Backup der SQLite-Datei
+
+Kurse und Nachkäufe liegen in `data/sparplan.sqlite` (gitignored). Die Kurse
+lassen sich jederzeit neu laden. Unersetzlich sind nur die erfassten Nachkäufe.
+
+```bash
+docker compose exec dashboard node -e "new (require('node:sqlite').DatabaseSync)('/app/data/sparplan.sqlite').exec(\"VACUUM INTO '/app/data/sparplan-backup.sqlite'\")"
+```
+
+Das erzeugt eine konsistente Kopie `data/sparplan-backup.sqlite`, auch während der
+Server läuft. Alternativ den Container kurz stoppen und `data/sparplan.sqlite*`
+kopieren.
+
+### Tests
+
+```bash
+npm test -w server
+```
+
+Die Sparplan-Tests (`server/sparplan/sparplan.test.js`) laufen ohne Internet gegen
+einen festen Kursdatensatz (`server/sparplan/fixtures/prices.json`). Sie decken ab:
+Anteilsberechnung, Wochenend- und Feiertagsverschiebung, jährliche Erhöhung, XIRR
+(Excel-Referenz), Rebalancing-Vorschlag, Nachkauf-Schwellen samt Zurücksetzen,
+Umstiegsregel und fehlende Kurse.
+
+### Annahmen
+
+- **Stack:** Das Modul ist in das bestehende Dashboard eingebaut (Express +
+  React/Recharts), nicht als eigene Python-App. SQLite über das in Node 22
+  eingebaute `node:sqlite`. Es braucht keine nativen Pakete und läuft auf jedem
+  x86-64-Linux und im Alpine-Container.
+- **Kursquelle:** Yahoo Finance (kostenlos, ohne Login, ohne API-Key), Xetra-Listing
+  in EUR. Der Index `^NDX` notiert in Punkten (USD), seine komplette Historie ab
+  1985 liegt für das Allzeithoch in der Datenbank.
+- **Startdatum:** November 2026 (Monat der Einrichtung), Ausführung am 1., also
+  am 02.11.2026 (der 1. war ein Sonntag). Wenn dein echter Sparplan früher
+  begonnen hat, trag `sparplan.start` ein: alle Ausführungen werden dann
+  rückwirkend simuliert.
+- **Ausführungskurs** = Xetra-Schlusskurs am Ausführungstag. Trade Republic führt
+  tatsächlich über den Tag zu einem anderen Kurs aus, deshalb weicht das echte Depot
+  leicht ab.
+- **Fehlt ein Kurs**, wird diese Ausführung nicht eingerechnet. Sie steht dann
+  als „Kurs fehlt“ in der Tabelle und als Warnung oben. Die Simulation rechnet
+  nie still mit einem Ersatzkurs.
+- **Handelstage:** Xetra-Kalender (Wochenende, Neujahr, Karfreitag, Ostermontag,
+  1. Mai, 24.–26.12., 31.12.). Sonderschließungen können unter `extra_holidays`
+  eingetragen werden.
+- **Jährliche Erhöhung:** jeweils auf die auf Cent gerundete Vorjahresrate
+  (200 → 220 → 242 → 266,20 €). Bei der Aufteilung bekommt der letzte ETF den
+  Rest, damit kein Cent verloren geht.
+- **XIRR** wird erst ab 90 Tagen Laufzeit normal angezeigt. Davor steht der
+  Hinweis „hochgerechnet, wenig aussagekräftig“.
+- **Rebalancing:** Der Vorschlag verteilt die aktuelle Monatsrate so, dass die
+  Gewichte in `horizon_months` (Standard 6) ohne Kursbewegung wieder beim Soll
+  landen. Die Raten sind auf ganze Euro gerundet, Verkäufe gibt es nie.
+- **Nachkauf-Schwellen:** Ein Abschwung beginnt am letzten Allzeithoch. Jede
+  Schwelle löst darin nur einmal aus, und ein neues Allzeithoch setzt alles
+  zurück. Ein Nachkauf ab dem Auslösetag (egal welcher ETF) hakt die älteste
+  offene Schwelle ab.
+- **Nie-verkaufen-Hinweis:** Gemessen wird die zeitgewichtete Wertentwicklung,
+  also der Depotwert ohne die Einzahlungen nach dem Hoch. Sonst würden die
+  monatlichen Raten jeden Einbruch verdecken.
+- **Umstiegsregel:** Geburtsdatum aus dem Second Brain (06.06.2009), also
+  frühestens am 06.06.2034 über das Alter. Der Hinweis verschwindet, sobald die
+  Gewichte in der Config den Zielgewichten entsprechen.
+- **Hochrechnung:** monatlich verzinst, Startwert ist der aktuelle Depotwert,
+  ohne Steuern, Kosten und Inflation.
