@@ -133,13 +133,17 @@ docker compose exec dashboard node server/sparplan/check-tickers.js
 ```
 
 Das Skript sucht die ISIN bei Yahoo und vergleicht den letzten Yahoo-Schlusskurs
-mit dem Xetra-Kurs von onvista als zweiter Quelle (Toleranz 1,5 %). Stand
-15.11.2026:
+mit dem Xetra-Kurs von onvista als zweiter Quelle (Toleranz 1,5 %). Beide Fonds
+haben USD als Fondswährung. Gewählt ist bewusst das Xetra-Listing in EUR. Die
+Yahoo-ISIN-Suche liefert nur andere Börsen (z. B. `VWRA.L` in USD an der LSE,
+`CSNDX.SW` in der Schweiz), deshalb läuft die Zuordnung über onvista (Symbol +
+Kurs). onvista zeigt den Kurs nach Xetra-Schluss (ca. 21–22 Uhr), daher die
+kleine Abweichung zum Yahoo-Schlusskurs. Stand 15.11.2026:
 
 | ETF | ISIN | Ticker | Yahoo 13.11. | onvista Xetra |
 |---|---|---|---|---|
-| Invesco EQQQ Nasdaq-100 (Acc) | IE00BFZXGZ54 | `EQQB.DE` | 431,35 € | 431,35 € (Symbol EQQB) |
-| SPDR MSCI ACWI IMI (Acc) | IE00B3YLTY66 | `SPYI.DE` | 11,694 € | 11,744 € (Spätkurs, 0,43 %) |
+| iShares Nasdaq 100 (Acc) | IE00B53SZB19 | `SXRV.DE` | 1.446,60 € | 1.456,00 € (Symbol SXRV, 0,65 %) |
+| Vanguard FTSE All-World (USD) Acc | IE00BK5BQT80 | `VWCE.DE` | 169,86 € | 170,72 € (Symbol VWCE, 0,49 %) |
 | Nasdaq-100 Index | – | `^NDX` | 27.943,74 Pkt. | – |
 
 ### Backup der SQLite-Datei

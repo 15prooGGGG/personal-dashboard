@@ -33,20 +33,22 @@ person:
   birthdate: 2009-06-06
 
 # Die ETFs des Sparplans. Gewichte müssen zusammen 100 ergeben.
-# ticker = Yahoo-Finance-Schreibweise (.DE = Xetra, Kurse in EUR).
+# ticker = Yahoo-Finance-Schreibweise (.DE = Xetra, Kurse in EUR). Beide Fonds
+# haben USD als Fondswährung – bewusst das Xetra-Listing in EUR, damit die Werte
+# zum Depot passen (nicht z. B. VWRA.L, das an der LSE in USD notiert).
 # Prüfen mit: npm run sparplan:check-tickers -w server  (siehe README)
 etfs:
   - id: nasdaq100
-    name: Invesco EQQQ Nasdaq-100 UCITS ETF (Acc)
+    name: iShares Nasdaq 100 UCITS ETF (Acc)
     short: Nasdaq-100
-    isin: IE00BFZXGZ54
-    ticker: EQQB.DE
+    isin: IE00B53SZB19
+    ticker: SXRV.DE
     weight: 60
-  - id: acwi
-    name: SPDR MSCI ACWI IMI UCITS ETF (Acc)
-    short: ACWI IMI
-    isin: IE00B3YLTY66
-    ticker: SPYI.DE
+  - id: allworld
+    name: Vanguard FTSE All-World UCITS ETF (USD) Accumulating
+    short: All-World
+    isin: IE00BK5BQT80
+    ticker: VWCE.DE
     weight: 40
 
 # Index für die Nachkauf-Regel (Punkte, nicht der ETF).
@@ -78,7 +80,7 @@ rules:
     age: 25
     target_weights:
       nasdaq100: 50
-      acwi: 50
+      allworld: 50
 
   # In diesem Monat erinnert das Dashboard an die Erhöhung zum 1. Januar.
   increase_reminder_month: 12
