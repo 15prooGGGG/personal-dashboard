@@ -14,6 +14,7 @@ import VaultSection from './modules/VaultSection.tsx'
 import NewsSection from './modules/NewsSection.tsx'
 import SleepSection from './modules/SleepSection.tsx'
 import SparplanSection from './modules/SparplanSection.tsx'
+import StromSection from './modules/StromSection.tsx'
 import { GlobeIcon, TrendingIcon } from './components/icons.tsx'
 import { NAV } from './nav.tsx'
 import { useTheme } from './lib/useTheme.ts'
@@ -52,6 +53,8 @@ export default function App() {
         return <WatchlistSection />
       case 'sparplan':
         return <SparplanSection />
+      case 'strom':
+        return <StromSection />
       case 'stundenplan':
         return <StundenplanSection />
       case 'substitutions':

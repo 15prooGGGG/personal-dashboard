@@ -40,6 +40,7 @@ import { currentAdvice, saveResult, requestRun, markRunnerSeen } from './ai-coac
 import { aiMessage } from './notify/index.js'
 import { sendSignal, isConfigured as signalReady } from './integrations/signal.js'
 import { sparplanRouter, startPriceScheduler } from './sparplan/index.js'
+import { stromRouter, startPowerSampler } from './power/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
@@ -52,6 +53,8 @@ app.use(express.json())
 // ---------------------------------------------------------------------------
 // ETF-Sparplan-Simulation (Tab „Sparplan“), siehe server/sparplan/.
 app.use('/api/sparplan', sparplanRouter())
+// Stromverbrauch des Servers (Tab „Strom“), siehe server/power/.
+app.use('/api/strom', stromRouter())
 
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString(), uptime: process.uptime() })
@@ -597,4 +600,5 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`Personal Dashboard läuft auf http://0.0.0.0:${PORT}`)
   setupNotifications()
   startPriceScheduler()
+  startPowerSampler()
 })

@@ -2870,3 +2870,225 @@ code {
 .sp .seg button {
   white-space: nowrap;
 }
+
+/* Strom (Tab „Strom“, modules/StromSection.tsx) – baut auf den sp-*-Klassen auf. */
+.st-now .tile__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.st-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.st-pulse.is-on {
+  background: var(--good);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 55%, transparent);
+  animation: st-pulse 2s var(--ease-out) infinite;
+}
+@keyframes st-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--good) 55%, transparent); }
+  80%, 100% { box-shadow: 0 0 0 7px transparent; }
+}
+.st-foot {
+  margin: 10px 0 0;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.st-live {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.st-live__value {
+  font-family: 'Outfit', sans-serif;
+  font-size: 2.4rem;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.st-live__unit {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.st-stack {
+  display: flex;
+  height: 10px;
+  margin: 14px 0 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--surface-2);
+  gap: 2px;
+}
+.st-stack span {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  transition: width var(--dur-base) var(--ease-out);
+}
+.st-part {
+  gap: 10px;
+  padding: 8px 0;
+  font-size: 0.86rem;
+}
+.st-part__label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.st-part__label .row__meta {
+  margin: 1px 0 0;
+}
+.st-part__pct {
+  min-width: 44px;
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.st-part__w {
+  min-width: 62px;
+  text-align: right;
+  font-weight: 600;
+}
+.st-sum {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.st-sum__eur {
+  font-family: 'Outfit', sans-serif;
+  font-size: 1.6rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.st-split {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 18px 32px;
+}
+.st-sub {
+  margin: 0 0 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+.st-sub .row__meta {
+  font-weight: 400;
+}
+.st-groups {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.st-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 76px;
+  align-items: baseline;
+  gap: 4px 12px;
+  font-size: 0.86rem;
+}
+.st-group__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.st-group__pct {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.st-group__eur {
+  text-align: right;
+  font-weight: 600;
+}
+.st-group__bar {
+  grid-column: 1 / -1;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.st-group__bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--dur-base) var(--ease-out);
+}
+.st-group.is-base .st-group__bar span {
+  background: repeating-linear-gradient(45deg, var(--hatch-line) 0 2px, var(--hatch-bg) 2px 5px);
+}
+.st-group.is-muted .st-group__bar span {
+  background: var(--line-strong);
+}
+.st-group.is-base .st-group__label,
+.st-group.is-muted .st-group__label {
+  color: var(--ink-soft);
+}
+.st-table {
+  min-width: 520px;
+}
+.st-price input {
+  width: 96px;
+}
+.st-price__unit {
+  font-size: 0.84rem;
+  color: var(--muted);
+  margin-right: 6px;
+}
+.st-method {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 16px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.st-method dt {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.st-method dd {
+  margin: 2px 0 0;
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+.st-code {
+  display: block;
+  margin: 8px 0 6px;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  font-size: 0.74rem;
+  line-height: 1.5;
+  user-select: all;
+}
+@media (max-width: 820px) {
+  .st-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .st-live__value {
+    font-size: 2rem;
+  }
+  .st .seg button {
+    padding: 6px 10px;
+  }
+  .st .card__head {
+    flex-wrap: wrap;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .st-pulse.is-on {
+    animation: none;
+  }
+}
