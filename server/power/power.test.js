@@ -129,3 +129,40 @@ test('Auswertung: Tag, Monat, Hochrechnung und Kosten aus Minutenwerten', () => 
   assert.ok(r.hints.some((h) => h.id === 'young'))
   assert.ok(r.hints.some((h) => h.id === 'top' && h.tone === 'action' && h.detail.includes('lxc stop test')))
 })
+
+test('Zeiträume Heute / 7 Tage / 30 Tage / Monat rechnen über verschiedene Daten', () => {
+  resetDbForTests()
+  // Jetzt: 10.12.2026, 12:00 Berlin. 35 Tage Stundenwerte:
+  // heute 20 W, die 7 Tage davor 10 W, alles Ältere 5 W.
+  const now = new Date(2026, 11, 10, 12, 0, 0).getTime()
+  const nowS = now / 1000
+  const todayStart = new Date(2026, 11, 10).getTime() / 1000
+  const from7 = nowS - 7 * 86400
+  for (let ts = nowS - 35 * 86400; ts < nowS; ts += 3600) {
+    const w = ts >= todayStart ? 20 : ts >= from7 ? 10 : 5
+    saveMinute(
+      { ts, secs: 3600, wallWh: w, pkgWh: w / 2, restWh: w / 2, displayWh: 0, lossWh: 0, util: 0.1, onAc: true, src: 'modell' },
+      new Map([
+        ['base', { label: 'Grundlast', wh: w / 2, cpuS: 0 }],
+        ['ct:x', { label: 'X', wh: w / 2, cpuS: 60 }]
+      ])
+    )
+  }
+  const b = buildReport(now).breakdown
+  // heute: 12 h × 20 W
+  close(b.today.kwh * 1000, 240, 1e-6)
+  // 7 Tage: 156 h × 10 W (3.12. 12 Uhr bis 10.12. 0 Uhr) + heute
+  close(b['7d'].kwh * 1000, 1800, 1e-6)
+  // 30 Tage: 7 Tage + 552 h × 5 W
+  close(b['30d'].kwh * 1000, 4560, 1e-6)
+  // Monat (ab 1.12.): 60 h × 5 W + 156 h × 10 W + heute
+  close(b.month.kwh * 1000, 2100, 1e-6)
+  close(b.month.eur, 2.1 * 0.37, 1e-9)
+  // Hochrechnung je Dienst folgt der Ø-Leistung des Zeitraums: heute 10 W, 30 Tage 4560/720/2 W
+  close(b.today.groups.find((g) => g.key === 'ct:x').monthKwh, (10 * 730.5) / 1000, 1e-6)
+  close(b['30d'].groups.find((g) => g.key === 'ct:x').monthKwh, ((4560 / 720 / 2) * 730.5) / 1000, 1e-6)
+  const r = buildReport(now)
+  assert.equal(r.series.days.length, 30)
+  assert.deepEqual(r.months.map((m) => m.month), ['2026-12', '2026-11'])
+  close(r.kpis.yesterday.kwh * 1000, 240, 1e-6) // 24 h × 10 W
+})
