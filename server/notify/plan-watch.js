@@ -78,22 +78,27 @@ export function buildChangeMessage(plan, changes) {
   return lines.join('\n').trim()
 }
 
-// Ein Durchlauf. Gibt die zu versendende Nachricht zurück oder null.
-// send wird injiziert, damit der Ablauf testbar bleibt.
+// Ein Durchlauf. Liefert { message, commit }: message ist die zu versendende
+// Nachricht (oder null), commit() speichert den neuen Stand. Der Aufrufer ruft
+// commit() erst NACH erfolgreichem Versand auf. Schlägt Signal fehl, bleibt der
+// alte Stand gespeichert, und die Änderung wird beim nächsten Lauf erneut gemeldet.
+const nothing = { message: null, commit: () => {} }
+
 export async function checkForChanges() {
   const status = getStatus()
 
   // Bei gesperrter Anmeldung gar nicht erst abrufen – und nur EINMAL melden,
   // nicht alle 15 Minuten. Der Zustand hält bis zum Neustart an.
   if (status.blocked) {
-    if (getState()[PROBLEM_KEY] === 'blocked') return null
-    patchState({ [PROBLEM_KEY]: 'blocked' })
-    return (
-      'Vertretungsplan: Anmeldung deaktiviert.\n\n' +
-      `${status.blockedReason}\n\n` +
-      'Bis das behoben ist, wird der Plan NICHT überwacht. ' +
-      'Passwort in der .env prüfen, dann Container neu starten.'
-    )
+    if (getState()[PROBLEM_KEY] === 'blocked') return nothing
+    return {
+      message:
+        'Vertretungsplan: Anmeldung deaktiviert.\n\n' +
+        `${status.blockedReason}\n\n` +
+        'Bis das behoben ist, wird der Plan NICHT überwacht. ' +
+        'Passwort in der .env prüfen, dann Container neu starten.',
+      commit: () => patchState({ [PROBLEM_KEY]: 'blocked' })
+    }
   }
 
   const plan = await fetchSubstitutions({ force: true })
@@ -102,34 +107,35 @@ export async function checkForChanges() {
   // Ein kaputter Parser repariert sich nicht von selbst, und eine Meldung alle
   // 15 Minuten macht ihn nicht schneller heil.
   if (plan.state === 'unknown') {
-    if (getState()[PROBLEM_KEY] === 'unknown') return null
-    patchState({ [PROBLEM_KEY]: 'unknown' })
-    return (
-      'Vertretungsplan: konnte nicht gelesen werden.\n\n' +
-      'Das Portal antwortet, liefert aber weder Einträge noch seine Leermeldung – ' +
-      'vermutlich hat sich das Markup geändert. Solange gilt die Überwachung als ' +
-      'unzuverlässig: bitte selbst im Portal nachsehen.'
-    )
+    if (getState()[PROBLEM_KEY] === 'unknown') return nothing
+    return {
+      message:
+        'Vertretungsplan: konnte nicht gelesen werden.\n\n' +
+        'Das Portal antwortet, liefert aber weder Einträge noch seine Leermeldung – ' +
+        'vermutlich hat sich das Markup geändert. Solange gilt die Überwachung als ' +
+        'unzuverlässig: bitte selbst im Portal nachsehen.',
+      commit: () => patchState({ [PROBLEM_KEY]: 'unknown' })
+    }
   }
 
   const next = snapshotPlan(plan)
   const state = getState()
   const prev = state[SNAPSHOT_KEY]
+  const commit = () => patchState({ [SNAPSHOT_KEY]: next, [PROBLEM_KEY]: null })
 
   // Nach einem überstandenen Problem einmal Entwarnung geben – sonst weiß man
   // nie, ob die Stille "alles ruhig" oder "immer noch kaputt" bedeutet.
   const recovered = state[PROBLEM_KEY] ? state[PROBLEM_KEY] : null
-
-  patchState({ [SNAPSHOT_KEY]: next, [PROBLEM_KEY]: null })
+  const recoveredNote = 'Vertretungsplan ist wieder lesbar.'
 
   // Erster Lauf: nur merken.
-  if (!prev) return recovered ? 'Vertretungsplan ist wieder lesbar.' : null
+  if (!prev) return { message: recovered ? recoveredNote : null, commit }
 
   const changes = diffSnapshots(prev, next)
-  if (changes.length === 0) return recovered ? 'Vertretungsplan ist wieder lesbar.' : null
+  if (changes.length === 0) return { message: recovered ? recoveredNote : null, commit }
 
   const message = buildChangeMessage(plan, changes)
-  return recovered ? `Vertretungsplan ist wieder lesbar.\n\n${message}` : message
+  return { message: recovered ? `${recoveredNote}\n\n${message}` : message, commit }
 }
 
 // Fenster und Takt aus der Konfiguration, damit sich das ohne Codeänderung

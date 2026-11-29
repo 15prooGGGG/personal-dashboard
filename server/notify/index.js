@@ -65,8 +65,11 @@ export function setupNotifications() {
       to: window.to,
       days: parseDays(window.days),
       run: async () => {
-        const message = await checkForChanges()
+        // Stand erst speichern, wenn die Nachricht wirklich raus ist (sonst geht
+        // eine Änderung bei einem Signal-Ausfall für immer verloren).
+        const { message, commit } = await checkForChanges()
         if (message) await sendSignal(message)
+        commit()
       }
     })
   }
