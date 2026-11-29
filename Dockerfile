@@ -17,6 +17,9 @@ FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
+# Lokale Zeit = Berlin: Stundenplan, Klausurtage und To-Do-Tageswechsel
+# rechnen mit der Zeitzone des Prozesses (sonst UTC, eine bzw. zwei Stunden daneben).
+ENV TZ=Europe/Berlin
 
 # Nur Produktions-Abhängigkeiten des Servers installieren.
 COPY server/package.json ./server/package.json
