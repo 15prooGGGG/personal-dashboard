@@ -62,6 +62,54 @@ export async function fetchDailyCloses(ticker, from) {
   }
 }
 
+// Zweite Quelle für Xetra-Schlusskurse: onvista (kostenlos, ohne Login).
+// Yahoo lässt bei Xetra-ETFs immer wieder einzelne Tage aus (close = null,
+// z. B. 23.11.2026) – dann hinge die Simulation tagelang am alten Stand.
+// onvista liefert dieselben Xetra-Schlusskurse (bis auf den Cent identisch)
+// und füllt nur die Tage auf, die bei Yahoo fehlen.
+async function onvistaJson(url) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(15000) })
+  if (!res.ok) throw new Error(`onvista HTTP ${res.status}`)
+  return res.json()
+}
+
+export async function fetchOnvistaCloses(isin, from) {
+  const snap = await onvistaJson(`https://api.onvista.de/api/v1/funds/ISIN:${encodeURIComponent(isin)}/snapshot`)
+  const xetra = (snap.quoteList?.list || []).find((q) => q.market?.name === 'Xetra')
+  const idNotation = xetra?.market?.idNotation
+  const { entityType, entityValue } = snap.instrument || {}
+  if (!idNotation || !entityType || !entityValue) throw new Error('onvista: kein Xetra-Listing')
+  const h = await onvistaJson(
+    `https://api.onvista.de/api/v1/instruments/${entityType}/${entityValue}/eod_history?idNotation=${idNotation}&range=Y1&startDate=${from}`
+  )
+  if (h.isoCurrency && h.isoCurrency !== 'EUR') throw new Error(`onvista: Währung ${h.isoCurrency}`)
+  // Nur abgeschlossene Handelstage: heute erst nach Xetra-Schluss (17:30) + Puffer.
+  const now = berlinToday()
+  const times = h.datetimeLast || []
+  const closes = h.last || []
+  const points = []
+  times.forEach((t, i) => {
+    const c = closes[i]
+    if (c == null || !Number.isFinite(c) || c <= 0) return
+    const date = dateInTz(t, 'Europe/Berlin')
+    if (date < from) return
+    if (date > now.date || (date === now.date && now.minutes < 17 * 60 + 50)) return
+    points.push({ date, close: Math.round(c * 10000) / 10000 })
+  })
+  return points
+}
+
+// Yahoo-Kurse um fehlende Tage aus onvista ergänzen (nur Xetra-Ticker).
+async function withOnvistaGaps(etf, from, yahooPoints) {
+  if (!etf?.isin || !etf.ticker.endsWith('.DE')) return { points: yahooPoints, filled: 0 }
+  const have = new Set(yahooPoints.map((p) => p.date))
+  // Bei der Vollhistorie reicht onvista ein Jahr zum Lückenfüllen.
+  const ovFrom = from < addDays(berlinToday().date, -365) ? addDays(berlinToday().date, -365) : from
+  const extra = (await fetchOnvistaCloses(etf.isin, ovFrom)).filter((p) => !have.has(p.date))
+  const points = [...yahooPoints, ...extra].sort((a, b) => (a.date < b.date ? -1 : 1))
+  return { points, filled: extra.length }
+}
+
 // Erstabruf: komplette Historie (Allzeithoch!). Danach ab 10 Tage vor dem
 // letzten gespeicherten Kurs – überschneidet sich absichtlich, damit
 // nachträgliche Korrekturen der Quelle übernommen werden.
@@ -80,12 +128,29 @@ export function refreshPrices() {
     const tickers = [...config.etfs.map((e) => e.ticker), ...(config.index ? [config.index.ticker] : [])]
     const errors = {}
     const counts = {}
+    const filled = {}
     for (const ticker of tickers) {
+      const from = fromFor(latestPriceDate(ticker))
+      const etf = config.etfs.find((e) => e.ticker === ticker)
+      let points = []
+      let yahooErr = null
       try {
-        const res = await fetchDailyCloses(ticker, fromFor(latestPriceDate(ticker)))
-        if (!res.points.length) throw new Error('leere Kursreihe')
-        savePrices(ticker, res.points)
-        counts[ticker] = res.points.length
+        points = (await fetchDailyCloses(ticker, from)).points
+      } catch (err) {
+        yahooErr = err
+      }
+      try {
+        const res = await withOnvistaGaps(etf, from, points)
+        points = res.points
+        if (res.filled) filled[ticker] = res.filled
+      } catch (err) {
+        console.error(`sparplan: onvista für ${ticker} nicht erreichbar:`, err.message)
+      }
+      try {
+        if (!points.length) throw yahooErr || new Error('leere Kursreihe')
+        savePrices(ticker, points)
+        counts[ticker] = points.length
+        if (yahooErr) console.error(`sparplan: Yahoo für ${ticker} ausgefallen, nur onvista:`, yahooErr.message)
       } catch (err) {
         errors[ticker] = err.message
         console.error(`sparplan: Kurse für ${ticker} nicht geladen:`, err.message)
@@ -99,7 +164,8 @@ export function refreshPrices() {
       lastSuccess: ok ? at : prev.lastSuccess ?? null,
       ok,
       errors,
-      counts
+      counts,
+      filled
     }
     setMeta('fetch', status)
     return status
