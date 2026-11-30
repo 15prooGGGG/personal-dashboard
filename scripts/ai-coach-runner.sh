@@ -25,6 +25,12 @@ unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
 
 BASE="${DASHBOARD_URL:-http://127.0.0.1:3000}"
 MODEL="${AI_COACH_MODEL:-sonnet}"
+
+# Mail-Briefing (Postfach-Tab) läuft im selben Cron-Takt mit – eigener Lock,
+# eigene Fehlerpause; ein Fehler dort hält den Coach nicht auf.
+if [[ -z "${1:-}" ]]; then
+  "$(dirname "$(readlink -f "$0")")/mail-briefing-runner.sh" || true
+fi
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ai-coach"
 mkdir -p "$STATE"
 

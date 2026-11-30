@@ -18,9 +18,27 @@ Express-Server liefert das Frontend **und** kapselt die Kursquelle
 | **Watchlist** – Aktien/ETFs (eigene Auswahl, durchsuchbar) | Finnhub über `server/integrations/finnhub.js` | **echt**, Echtzeit für US-Börsen (USD) |
 | **Watchlist** – Krypto | CoinGecko über `server/integrations/coingecko.js`, kein Key nötig | **echt**, 24/7 (EUR) |
 | Kalender, Wichtige Mails | iCloud (CalDAV/IMAP) | **echt** |
+| **Postfach** – lesen, suchen, senden, Briefing (mit Login) | iCloud IMAP/SMTP über `server/mail/`, Briefing per `claude -p` (Abo) | **echt** |
 | News, Finanznews | RSS (Tagesschau, Handelsblatt) | **echt** |
 | To-Do | eigene Liste, `data/todos.json` | **echt** |
 | **Second Brain** | Obsidian-Vault via Syncthing (`vault/`, nur lesend) | **echt** |
+
+### Postfach und Login
+
+Der Tab **E-Mail** zeigt wichtige Mails mit Vorschau, Posteingang, Gesendet,
+Suche (90 Tage), die geöffnete Mail als Klartext und ein Formular zum
+Antworten/Senden (mit Bestätigungsschritt, Anhänge nur per Upload, max. 20
+Mails/Tag, Protokoll ohne Text in `data/mail-sent.log`). Lesen markiert nichts
+als gelesen. Alles davon braucht einen **Login**; die Startseite bleibt offen.
+
+- Login einrichten/erneuern: `node scripts/dashboard-login.mjs [--rotate]`,
+  danach `docker compose up -d dashboard`. Passwort liegt in
+  `data/DASHBOARD-LOGIN.txt` (chmod 600).
+- Briefing „Was muss ich tun?“: täglich ab 06:30 oder per Knopf. Läuft über
+  `scripts/mail-briefing-runner.sh`, das der KI-Coach-Runner im selben Cron-Takt
+  mit aufruft. Claude bekommt nur Absender, Betreff und Vorschau und kann
+  nichts senden.
+- Filter (Themen, Domains, Stichwörter): `server/mail-filters.js`.
 
 Feste Watchlist der Sektion „Aktien" anpassen: `WATCHLIST` in
 `server/stocks.js`. Späterer Wechsel auf einen bezahlten Echtzeit-Anbieter:

@@ -41,12 +41,21 @@ import { aiMessage } from './notify/index.js'
 import { sendSignal, isConfigured as signalReady } from './integrations/signal.js'
 import { sparplanRouter, startPriceScheduler } from './sparplan/index.js'
 import { stromRouter, startPowerSampler } from './power/index.js'
+import { authRouter } from './auth.js'
+import { mailRouter } from './mail/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 const PORT = process.env.PORT || 3000
 
+// Postfach (Mail lesen/suchen/senden, Briefing) – vor dem globalen JSON-Parser,
+// weil /api/mail/send eigene Größenlimits für Anhänge hat. Siehe server/mail/.
+app.use('/api/mail', mailRouter())
+
 app.use(express.json())
+
+// Login für geschützte Bereiche (server/auth.js).
+app.use('/api/auth', authRouter())
 
 // ---------------------------------------------------------------------------
 // API-Routen
