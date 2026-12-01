@@ -322,3 +322,30 @@ test('Routine + Klausur-Lernplan: erst Lernzeit-Fenster, dann ersetzt der Lernpl
   assert.deepEqual(mo.blocks.filter((b) => b.kind === 'study').map((b) => b.title), ['Mathe: Integral'])
   assert.deepEqual(routineList(mo).slice(5), ['19:40-21:00 Arbeiten'])
 })
+
+test('Schulkalender: „Unterrichtsschluss nach der 3. Stunde“ kürzt den Schultag, kein Termin-Block', () => {
+  const p = buildDayPlan({
+    now: MONDAY_6,
+    lessonsOn,
+    sleep: sleep(),
+    days: 1,
+    events: [ev('Unterrichtsschluss nach der 3. Stunde', '2026-10-19T05:40:00Z', '2026-10-19T06:40:00Z', 'Schulkalender')]
+  })
+  const mo = p.days[0]
+  assert.equal(mo.school.end, '10:15')
+  assert.equal(mo.blocks.some((b) => b.kind === 'event'), false)
+  assert.deepEqual(mo.chips, [{ kind: 'event', title: 'Unterrichtsschluss nach der 3. Stunde' }])
+  assert.equal(p.warnings.length, 0)
+})
+
+test('Schulkalender: „Studientag Q1“ macht den Tag schulfrei', () => {
+  const p = buildDayPlan({
+    now: MONDAY_6,
+    lessonsOn,
+    sleep: sleep(),
+    days: 1,
+    events: [{ title: 'Studientag Q1', start: '2026-10-18T22:00:00Z', end: '2026-10-19T22:00:00Z', allDay: true, calendar: 'Schulkalender' }]
+  })
+  assert.equal(p.days[0].schoolDay, false)
+  assert.equal(p.days[0].breakName, 'Studientag Q1')
+})

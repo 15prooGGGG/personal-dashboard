@@ -34,7 +34,15 @@ export const config = {
   calendar: {
     username: env('ICLOUD_CALDAV_USERNAME'),
     password: env('ICLOUD_CALDAV_APP_PASSWORD'),
-    calendarName: env('ICLOUD_CALENDAR_NAME')
+    calendarName: env('ICLOUD_CALENDAR_NAME'),
+    // Abonnierte Kalender als ICS-Adresse (iCloud gibt Abos nicht per CalDAV
+    // heraus). Der Link enthält einen Zugangsschlüssel → nur in die .env.
+    icsFeeds: env('SCHOOL_ICS_URL')
+      ? [{ name: env('SCHOOL_ICS_NAME') || 'Schulkalender', url: env('SCHOOL_ICS_URL').replace(/^webcals?:\/\//, 'https://') }]
+      : [],
+    // Eigene Stufen fürs Abo: nur deren Termine (plus schulweite, die den
+    // Schultag ändern) erscheinen. Nächstes Schuljahr: Q3,Q4.
+    schoolGroups: env('SCHOOL_GROUPS')
   },
   mail: {
     username: env('ICLOUD_IMAP_USERNAME'),
@@ -137,7 +145,7 @@ export const config = {
 }
 
 export const isConfigured = {
-  calendar: Boolean(config.calendar.username && config.calendar.password),
+  calendar: Boolean((config.calendar.username && config.calendar.password) || config.calendar.icsFeeds.length),
   mail: Boolean(config.mail.username && config.mail.password),
   finnhub: Boolean(config.finnhub.apiKey)
 }

@@ -82,7 +82,10 @@ const overlap = (a, b) => a.start < b.end && b.start < a.end
 const GYM = /training|gym|workout|kraft|oberkörper|unterkörper|push|pull|legs?\b/i
 const REST = /restday|rest day|ruhetag/i
 const WORK = /arbeit|schicht|job\b|minijob/i
-const NO_SCHOOL = /ferien|unterrichtsfrei|feiertag|brückentag|beweglicher ferientag/i
+const NO_SCHOOL = /ferien|unterrichtsfrei|feiertag|brückentag|beweglicher ferientag|studientag|sv[- ]tage/i
+// Schulkalender: „Unterrichtsschluss nach der 3. Stunde“ – ganztägig oder als
+// Termin um 07:40 eingetragen. Kein Termin, sondern kürzt den Schultag.
+const SHORT_DAY = /unterrichts(?:schluss|ende)\s+nach\s+der\s+(\d+)\.?\s*stunde/i
 const WEEK_MARK = /^[AB]-Woche\b/i
 const EXAM = /klausur|prüfung|klassenarbeit/i
 
@@ -212,6 +215,11 @@ export function buildDayPlan({
     const sched = breakName ? null : lessonsOn?.(d) ?? null
     const lessons = sched?.lessons ?? []
     const cancelled = cancelledPeriods(subFor(d), lessons)
+    const shortDay = own.filter((e) => SHORT_DAY.test(e.title) && local(e.start).date === d)
+    for (const e of shortDay) {
+      const n = Number(SHORT_DAY.exec(e.title)[1])
+      for (const l of lessons) if (l.type === 'lesson' && l.period > n) cancelled.set(l.period, 'Unterrichtsschluss')
+    }
     const blocks = lessonBlocks(lessons, cancelled)
     const all = blocks.filter((b) => b.kind === 'school' || b.kind === 'cancelled')
     const real = blocks.filter((b) => b.kind === 'school')
@@ -220,6 +228,7 @@ export function buildDayPlan({
       week: sched?.week ?? null,
       breakName,
       allDay,
+      shortDay,
       lessonBlocks: blocks,
       hasPlan: all.length > 0,
       regFirst: all[0]?.start ?? null,
@@ -347,7 +356,7 @@ export function buildDayPlan({
     }
     // Kalender: zeitgebundene eigene Termine an diesem Tag
     const timed = own
-      .filter((e) => !e.allDay && e.end)
+      .filter((e) => !e.allDay && e.end && !SHORT_DAY.test(e.title))
       .map((e) => {
         const s = local(e.start)
         const en = local(e.end)
@@ -484,6 +493,7 @@ export function buildDayPlan({
         // Klausuren kommen aus dem Klausurplan, sonst stünden sie doppelt da.
         .filter((e) => !(EXAM.test(e.title) && exams.some((x) => x.date === d)))
         .map((e) => ({ kind: EXAM.test(e.title) ? 'exam' : eventKind(e), title: e.title.trim() })),
+      ...f.shortDay.filter((e) => !e.allDay).map((e) => ({ kind: 'event', title: e.title.trim() })),
       ...exams.filter((e) => e.date === d).map((e) => ({ kind: 'exam', title: `Klausur ${e.subject}${e.kind ? ` (${e.kind})` : ''}` }))
     ]
 
