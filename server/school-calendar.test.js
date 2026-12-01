@@ -29,11 +29,14 @@ test('schulweite Fixtermine nur, wenn sie den Schultag ändern', () => {
   assert.equal(rel('Akademische Feier / Ausgabe der Reifezeugnisse', ['Fixtermin']), false)
 })
 
-test('Ferien und A/B-Woche bleiben, Veranstaltungen nicht', () => {
+test('Ferien, A/B-Woche, Nachschreibtermine und Konzerte bleiben, sonstige Veranstaltungen nicht', () => {
   assert.equal(rel('Weihnachtsferien Hessen 2026/2027', ['Ferien']), true)
   assert.equal(rel('A-Woche (49.)', []), true)
-  assert.equal(rel('Weihnachtskonzert im Forum der ESS', ['Schulveranstaltung']), false)
-  assert.equal(rel('Nachschreibtermin 2', ['Klausuren']), false)
+  assert.equal(rel('Nachschreibtermin 2', ['Klausuren']), true)
+  assert.equal(rel('Weihnachtskonzert im Forum der ESS', ['Schulveranstaltung']), true)
+  assert.equal(rel('Weihnachtskonzert St. Marien ', ['Veranstaltung sonst.']), true)
+  assert.equal(rel('Brettspielnachmittag', ['Schulveranstaltung']), false)
+  assert.equal(rel('Theaterfest', ['Schulveranstaltung']), false)
 })
 
 test('Stufen per Env einstellbar', () => {

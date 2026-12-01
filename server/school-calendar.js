@@ -5,7 +5,9 @@
 // Regel (von Lauri gewünscht, 01.12.2026: „nur relevante Termine“):
 //   1. Nennt der Titel die eigene Stufe (Q1/Q2) → relevant.
 //   2. Nennt er eine andere Stufe/Klasse → nicht relevant.
-//   3. Sonst nach Kategorie: Klausuren, Ferien, Studientage, A/B-Woche und
+//   3. Konzerte der Schule → relevant (Lauri will sie sehen, 01.12.2026).
+//   4. Sonst nach Kategorie: Arbeiten, Klausuren (Nachschreibtermine gelten
+//      klassenübergreifend), Ferien, Studientage, A/B-Woche und
 //      Fixtermine, die den Schultag ändern (Feiertag, Unterrichtsschluss,
 //      Zeugnisse) → relevant. Alles andere (Fristen, Veranstaltungen,
 //      Infotermine) → nicht relevant.
@@ -14,7 +16,8 @@
 
 const OTHER_GROUP =
   /\b(?:\d{1,2}[a-z]|klasse\s*\d+|jahrgang\s*\d+|jgst\.?\s*\d+|e-?phase|e-?vlk|e[12]|q[1-4])\b/i
-const RELEVANT_CATEGORY = /^(arbeiten|ferien|studientag)$/i
+const RELEVANT_CATEGORY = /^(arbeiten|klausuren|ferien|studientag)$/i
+const ALWAYS = /konzert/i
 const WEEK_MARK = /^[AB]-Woche\b/i
 // Abiturtermine der Abschlussstufe (Reifezeugnisse) betreffen Lauri (Q1/Q2) nicht.
 const ABI_ONLY = /reifezeugnis|abitur/i
@@ -44,6 +47,7 @@ export function isRelevantSchoolEvent(ev, groups = ['Q1', 'Q2']) {
   if (OTHER_GROUP.test(title)) return false
 
   if (ABI_ONLY.test(title)) return false
+  if (ALWAYS.test(title)) return true
   if (WEEK_MARK.test(title)) return true
   if (cats.some((c) => RELEVANT_CATEGORY.test(c))) return true
   if (cats.some((c) => /^fixtermin$/i.test(c))) return DAY_CHANGING.test(title)
