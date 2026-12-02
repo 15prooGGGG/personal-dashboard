@@ -16,9 +16,9 @@ sparplan:
   # Liegt der Start in der Vergangenheit, werden alle Ausführungen seitdem
   # rückwirkend mit den echten Schlusskursen simuliert.
   start: 2026-11
-  # Ausführungstag im Monat (Trade Republic: 1 oder 15). Fällt er auf ein
+  # Ausführungstag im Monat (bei Lauri: der 16.). Fällt er auf ein
   # Wochenende oder einen Xetra-Feiertag, gilt der nächste Handelstag.
-  execution_day: 1
+  execution_day: 16
   # Ordergebühr pro Ausführung und ETF in Euro (wird von der Rate abgezogen).
   fee_per_order: 0
   # Nachkommastellen für Bruchstücke.
