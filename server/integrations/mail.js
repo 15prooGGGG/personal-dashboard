@@ -21,6 +21,8 @@ export async function fetchImportantMails() {
       auth: { user: config.mail.username, pass: config.mail.password },
       logger: false
     })
+    // Ohne Listener würde ein Socket-Fehler den ganzen Server beenden.
+    client.on('error', (e) => console.warn('imap:', e.message))
     await client.connect()
 
     const matched = []

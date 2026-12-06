@@ -23,8 +23,23 @@ export PATH="$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin"
 # Nie über die bezahlte API: ohne diese Variablen nutzt claude die claude.ai-Anmeldung.
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL
 
+# Langlebiger Login für Cron-Läufe (claude setup-token, ~1 Jahr gültig):
+# Token steht in ~/.config/claude-runner.env (chmod 600) als
+# CLAUDE_CODE_OAUTH_TOKEN=… – fehlt die Datei, gilt die normale Anmeldung.
+RUNNER_ENV="${CLAUDE_RUNNER_ENV:-$HOME/.config/claude-runner.env}"
+if [[ -r "$RUNNER_ENV" ]]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(sed -n 's/^CLAUDE_CODE_OAUTH_TOKEN=//p' "$RUNNER_ENV" | tail -n 1 | tr -d '"\r ')"
+  if [[ -n "$CLAUDE_CODE_OAUTH_TOKEN" ]]; then export CLAUDE_CODE_OAUTH_TOKEN; else unset CLAUDE_CODE_OAUTH_TOKEN; fi
+fi
+
 BASE="${DASHBOARD_URL:-http://127.0.0.1:3000}"
 MODEL="${AI_COACH_MODEL:-sonnet}"
+
+# Mail-Briefing (Postfach-Tab) läuft im selben Cron-Takt mit – eigener Lock,
+# eigene Fehlerpause; ein Fehler dort hält den Coach nicht auf.
+if [[ -z "${1:-}" ]]; then
+  "$(dirname "$(readlink -f "$0")")/mail-briefing-runner.sh" || true
+fi
 STATE="${XDG_STATE_HOME:-$HOME/.local/state}/ai-coach"
 mkdir -p "$STATE"
 

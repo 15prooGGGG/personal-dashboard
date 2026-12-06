@@ -6,15 +6,18 @@
   "main": "index.js",
   "scripts": {
     "start": "node index.js",
-    "test": "node --test *.test.js",
-    "dev": "node --watch index.js"
+    "test": "node --test *.test.js sparplan/*.test.js power/*.test.js mail/*.test.js",
+    "dev": "node --watch index.js",
+    "sparplan:check-tickers": "node sparplan/check-tickers.js"
   },
   "dependencies": {
     "dotenv": "^17.4.2",
     "express": "^4.21.2",
     "imapflow": "^1.4.7",
     "node-ical": "^0.26.1",
+    "nodemailer": "^10.6.1",
     "rss-parser": "^3.13.0",
-    "tsdav": "^2.3.1"
+    "tsdav": "^2.3.1",
+    "yaml": "^2.9.1"
   }
 }

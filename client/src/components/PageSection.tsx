@@ -6,11 +6,13 @@ export default function PageSection({
   title,
   icon: Icon,
   note,
+  action,
   children
 }: {
   title: string
   icon?: IconComponent
   note?: string
+  action?: ReactNode
   children: ReactNode
 }) {
   return (
@@ -24,7 +26,12 @@ export default function PageSection({
           )}
           {title}
         </h2>
-        {note && <span className="sec__note">{note}</span>}
+        {(note || action) && (
+          <span className="sec__aside">
+            {note && <span className="sec__note">{note}</span>}
+            {action}
+          </span>
+        )}
       </div>
       {children}
     </section>

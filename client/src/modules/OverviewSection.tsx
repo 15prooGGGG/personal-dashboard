@@ -96,7 +96,15 @@ const isExam = (e: CalendarEvent) => /klausur|klassenarbeit|prüfung/i.test(e.ti
 /** „Klausur: Mathematik (LK + GK)“ → „Mathe“ */
 function examName(title: string) {
   const s = title.replace(/^(klausur|klassenarbeit|prüfung)\s*:\s*/i, '').replace(/\s*\(.*\)\s*$/, '').trim()
-  return s.replace(/^Mathematik/, 'Mathe')
+  return shortSubject(s)
+}
+/** Lange Fachnamen kürzen, damit die Klausurliste auch auf dem Handy in eine Zeile passt. */
+function shortSubject(s: string) {
+  return s
+    .replace(/^Mathematik/, 'Mathe')
+    .replace(/^Politikwissenschaft(en)?/, 'Politik')
+    .replace(/^Sozialwissenschaft(en)?/, 'SoWi')
+    .replace(/^Religionslehre/, 'Religion')
 }
 
 // Kleine Bausteine für die Karten
@@ -150,12 +158,14 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
   const exams = examPlan.data?.configured
     ? examPlan.data.exams.map((e) => ({
         id: `${e.date}-${e.subject}`,
-        title: e.subject,
+        title: shortSubject(e.subject),
         kind: e.kind,
         start: `${e.date}T00:00:00`
       }))
     : events.filter(isExam).filter((e) => daysUntil(e.start) >= 0).map((e) => ({ id: e.id, title: examName(e.title), kind: '', start: e.start }))
   const examDate = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(',', '')
+  const examWeekday = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { weekday: 'short' })
+  const examDayMonth = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
   const agenda = events.filter((e) => !isExam(e)).slice(0, 4)
   const hero = quotes.find((q) => q.symbol === DEFAULT_SYMBOL) ?? quotes[0]
 
@@ -364,7 +374,11 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
                       return (
                         <div className="sx-exam" key={e.id}>
                           <span className="sx-exam__t">{e.title}</span>
-                          <span className="sx-meta">{examDate(e.start)}</span>
+                          {/* Wochentag fällt auf dem Handy weg (CSS) */}
+                          <span className="sx-meta num">
+                            <span className="sx-exam__wd">{examWeekday(e.start)} </span>
+                            {examDayMonth(e.start)}
+                          </span>
                           <span className={`sx-tag ${d <= 14 ? 'is-hot' : ''}`}>{d} T</span>
                         </div>
                       )

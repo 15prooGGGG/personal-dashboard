@@ -300,7 +300,7 @@ export default function StudyPlan({
                         <button
                           key={b.id}
                           type="button"
-                          className={`lp-blk lp-study${b.past ? ' is-past' : ''}`}
+                          className={`lp-blk lp-study${b.past ? ' is-past' : ''}${toMin(b.end) - toMin(b.start) <= 45 ? ' is-short' : ''}`}
                           style={{
                             top: pct(toMin(b.start)),
                             height: `calc(${pct(toMin(b.end))} - ${pct(toMin(b.start))} - 2px)`,
@@ -311,11 +311,9 @@ export default function StudyPlan({
                           aria-label={`${b.title}, ${b.start} bis ${b.end}${b.past ? '' : '. Streichen'}`}
                           title={b.past ? b.title : `${b.title} – klicken zum Streichen`}
                         >
-                          {b.title.split(':')[0]}
-                          <small>
-                            {b.start}–{b.end}
-                            {b.topic ? ` · ${b.topic}` : ''}
-                          </small>
+                          <span className="lp-study__h">{b.title.split(':')[0]}</span>
+                          <small className="lp-study__t">{b.start}–{b.end}</small>
+                          {b.topic && <small className="lp-study__topic">{b.topic}</small>}
                         </button>
                       ))}
                     {skipped
@@ -341,6 +339,23 @@ export default function StudyPlan({
               })}
             </div>
           </div>
+          {live.length > 0 && (
+            <ul className="lp-list" aria-label="Lernblöcke dieser Woche">
+              {[...live]
+                .sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+                .map((b) => (
+                  <li key={b.id} className={b.past ? 'is-past' : ''} style={{ ['--c' as string]: `var(--${colorOf(b.examId)})` }}>
+                    <span className="lp-list__when">
+                      {b.date === data.today ? 'Heute' : weekday(b.date)} {ddmm(b.date)} · {b.start}–{b.end}
+                    </span>
+                    <span className="lp-list__what">
+                      <b>{b.title.split(':')[0]}</b>
+                      {b.topic ? ` – ${b.topic}` : ''}
+                    </span>
+                  </li>
+                ))}
+            </ul>
+          )}
           <div className="lp-legend">
             {exams.slice(0, COLORS.length).filter((e) => data.blocks.some((b) => b.examId === e.id && week.includes(b.date))).map((e) => (
               <span key={e.id}>

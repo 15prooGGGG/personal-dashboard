@@ -151,7 +151,9 @@ export default function Showcase({
       section.style.height = `${Math.round((s.flat.length - 1) * step() + s.vh + 120)}px`
       let need: number
       if (s.narrow) {
-        need = Math.max(...heights) + 36 + 70 // Platz für die oben herausschauenden Karten
+        // Oben 36 px für die herausschauenden Karten, unten nur wenig: die neue
+        // Karte kommt zwar 56 px tiefer an, ist dabei aber auf 80 % verkleinert.
+        need = Math.max(...heights) + 36 + 28
       } else {
         need = Math.max(...els.map((el) => el.offsetTop + el.offsetHeight)) + 70
         need = Math.max(need, stage.offsetWidth / 1.6)
@@ -440,9 +442,10 @@ export default function Showcase({
                   }}
                   className={`sx-screen ${c.dark ? 'is-dark' : ''}`}
                   style={{
-                    left: `${narrow ? 4 : c.pos[0]}%`,
+                    // Handy: volle Breite – der Stapel ragt nach oben heraus, nicht zur Seite.
+                    left: `${narrow ? 0 : c.pos[0]}%`,
                     top: narrow ? '36px' : `${c.pos[1]}%`,
-                    width: `${narrow ? 92 : c.pos[2]}%`,
+                    width: `${narrow ? 100 : c.pos[2]}%`,
                     zIndex: i + 1
                   }}
                 >
@@ -472,7 +475,7 @@ export default function Showcase({
           </button>
         </div>
         <div className="sx-hint">
-          <span>Scrolle weiter – jede Karte legt sich oben auf den Stapel</span>
+          <span className="sx-hint__txt">Scrolle weiter – jede Karte legt sich oben auf den Stapel</span>
           <span className="sx-hint__count num">
             {count} / {N}
           </span>

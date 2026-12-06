@@ -14,11 +14,16 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3000
+      - TZ=Europe/Berlin
       - DATA_DIR=/app/data
       - VAULT_DIR=/app/vault
     volumes:
       # Persistente To-Do-Liste (überlebt Rebuilds/Neustarts).
       - ./data:/app/data
+      # Sparplan-Simulation: config/sparplan.yaml (Raten, ETFs, Regeln). Wird
+      # bei jedem Aufruf neu gelesen – Datei speichern, Seite neu laden.
+      # Kurse + Nachkäufe liegen in ./data/sparplan.sqlite.
+      - ./config:/app/config:ro
       # Obsidian-Vault, per Syncthing vom Mac gespiegelt. Nur lesend – das
       # Dashboard fasst deine Notizen nicht an.
       - ./vault:/app/vault:ro
@@ -27,6 +32,13 @@ services:
       - type: bind
         source: "./vault/03 Bereiche/Schule & Abitur/Lernpläne"
         target: "/app/vault/03 Bereiche/Schule & Abitur/Lernpläne"
+      # Strom-Tab (server/power/): Energiezähler des Prozessors (RAPL) und
+      # CPU-Zeit je Container/Dienst (cgroups) vom Host – nur lesend. Docker
+      # blendet /sys/devices/virtual/powercap im Container sonst aus.
+      # Messwerte liegen in ./data/strom.sqlite, Containernamen liefert
+      # scripts/power-host-snapshot.py (Cron) nach ./data/power-host.json.
+      - /sys/devices/virtual/powercap:/host/powercap:ro
+      - /sys/fs/cgroup:/host/cgroup:ro
     healthcheck:
       # 127.0.0.1 statt localhost: localhost löst im Container zuerst nach
       # IPv6 (::1) auf, der Server lauscht aber auf IPv4 – das ergab einen

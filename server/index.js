@@ -39,16 +39,32 @@ import { buildPlanContext, aiJob } from './day-plan-context.js'
 import { currentAdvice, saveResult, requestRun, markRunnerSeen } from './ai-coach.js'
 import { aiMessage } from './notify/index.js'
 import { sendSignal, isConfigured as signalReady } from './integrations/signal.js'
+import { sparplanRouter, startPriceScheduler } from './sparplan/index.js'
+import { stromRouter, startPowerSampler } from './power/index.js'
+import { authRouter } from './auth.js'
+import { mailRouter } from './mail/index.js'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const app = express()
 const PORT = process.env.PORT || 3000
 
+// Postfach (Mail lesen/suchen/senden, Briefing) – vor dem globalen JSON-Parser,
+// weil /api/mail/send eigene Größenlimits für Anhänge hat. Siehe server/mail/.
+app.use('/api/mail', mailRouter())
+
 app.use(express.json())
+
+// Login für geschützte Bereiche (server/auth.js).
+app.use('/api/auth', authRouter())
 
 // ---------------------------------------------------------------------------
 // API-Routen
 // ---------------------------------------------------------------------------
+// ETF-Sparplan-Simulation (Tab „Sparplan“), siehe server/sparplan/.
+app.use('/api/sparplan', sparplanRouter())
+// Stromverbrauch des Servers (Tab „Strom“), siehe server/power/.
+app.use('/api/strom', stromRouter())
+
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', time: new Date().toISOString(), uptime: process.uptime() })
 })
@@ -592,4 +608,6 @@ if (hasBuild) {
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Personal Dashboard läuft auf http://0.0.0.0:${PORT}`)
   setupNotifications()
+  startPriceScheduler()
+  startPowerSampler()
 })

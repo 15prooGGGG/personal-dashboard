@@ -8,10 +8,15 @@ export default function TodoSection() {
   const [text, setText] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  // Speicherfehler bei einzelnen Aktionen – die Liste bleibt sichtbar.
+  const [saveError, setSaveError] = useState<string | null>(null)
 
   useEffect(() => {
     fetch('/api/todos')
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error('Fehler')
+        return r.json()
+      })
       .then((d) => setTodos(d.todos ?? []))
       .catch(() => setError('Liste gerade nicht verfügbar.'))
       .finally(() => setLoading(false))
@@ -21,40 +26,56 @@ export default function TodoSection() {
     e.preventDefault()
     const value = text.trim()
     if (!value) return
-    setText('')
+    setSaveError(null)
     try {
       const res = await fetch('/api/todos', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: value })
       })
+      if (!res.ok) throw new Error('Fehler')
       const created = (await res.json()) as Todo
       setTodos((list) => [...list, created])
+      // Eingabe erst nach Erfolg leeren – bei Fehler bleibt der Text stehen.
+      setText('')
     } catch {
-      setError('Konnte nicht speichern.')
+      setSaveError('Konnte nicht speichern.')
     }
   }
 
   async function toggle(todo: Todo) {
     const done = !todo.done
+    const revert = () => setTodos((list) => list.map((t) => (t.id === todo.id ? { ...t, done: !done } : t)))
+    setSaveError(null)
     setTodos((list) => list.map((t) => (t.id === todo.id ? { ...t, done } : t)))
     try {
-      await fetch(`/api/todos/${todo.id}`, {
+      const res = await fetch(`/api/todos/${todo.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ done })
       })
+      if (!res.ok) throw new Error('Fehler')
     } catch {
-      setTodos((list) => list.map((t) => (t.id === todo.id ? { ...t, done: !done } : t)))
+      revert()
+      setSaveError('Konnte nicht speichern.')
     }
   }
 
-  async function remove(id: string) {
-    setTodos((list) => list.filter((t) => t.id !== id))
+  async function remove(todo: Todo) {
+    const index = todos.findIndex((t) => t.id === todo.id)
+    setSaveError(null)
+    setTodos((list) => list.filter((t) => t.id !== todo.id))
     try {
-      await fetch(`/api/todos/${id}`, { method: 'DELETE' })
+      const res = await fetch(`/api/todos/${todo.id}`, { method: 'DELETE' })
+      if (!res.ok) throw new Error('Fehler')
     } catch {
-      // nächster Reload holt den echten Stand
+      // Aufgabe an ihrer alten Stelle wieder einblenden.
+      setTodos((list) => {
+        const next = [...list]
+        next.splice(index, 0, todo)
+        return next
+      })
+      setSaveError('Konnte nicht löschen.')
     }
   }
 
@@ -77,6 +98,12 @@ export default function TodoSection() {
             Hinzufügen
           </button>
         </form>
+
+        {saveError && (
+          <p className="todohint" role="alert">
+            {saveError}
+          </p>
+        )}
 
         {loading ? (
           <div className="state">Lädt …</div>
@@ -102,7 +129,7 @@ export default function TodoSection() {
                   )}
                 </button>
                 <span className={`todo__text ${t.done ? 'is-done' : ''}`}>{t.text}</span>
-                <button className="todo__del" onClick={() => remove(t.id)} aria-label="Aufgabe löschen">
+                <button className="todo__del" onClick={() => remove(t)} aria-label="Aufgabe löschen">
                   ×
                 </button>
               </li>
