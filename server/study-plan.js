@@ -455,9 +455,15 @@ export function scheduleStudy({ plan, exams, state = { blocks: [], skipped: [] }
       attached.add(next)
     }
     // Blöcke ohne Thema (neu oder bisher ohne Notiz): freie Abschnitte der
-    // Reihe nach, sind keine mehr frei, alle offenen wie früher.
+    // Reihe nach. Ist keiner mehr frei, bekommt der Block den Abschnitt, der
+    // ihm nach seiner Position unter allen Blöcken zusteht (wie früher).
     const free = units.filter((u) => !attached.has(u))
-    spread(bare, free.length ? free : units)
+    if (free.length) spread(bare, free)
+    else if (units.length) {
+      const byPos = study.map((b) => ({ ...b }))
+      spread(byPos, units)
+      for (const b of bare) b.topic = byPos[study.indexOf(b)].topic
+    }
     for (const b of mine) {
       if (b.eve) b.topic = EVE_TOPIC
       b.title = `${shortName(e.subject)}${b.topic ? `: ${b.topic}` : ''}`
