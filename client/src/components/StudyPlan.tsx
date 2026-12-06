@@ -36,6 +36,7 @@ export interface StudyBlock {
   title: string
   topic?: string
   past: boolean
+  moved?: boolean
 }
 export interface StudyPlanData {
   today: string
@@ -312,7 +313,10 @@ export default function StudyPlan({
                           title={b.past ? b.title : `${b.title} – klicken zum Streichen`}
                         >
                           <span className="lp-study__h">{b.title.split(':')[0]}</span>
-                          <small className="lp-study__t">{b.start}–{b.end}</small>
+                          <small className="lp-study__t">
+                            {b.start}–{b.end}
+                            {b.moved && !b.past && <span style={{ marginLeft: 4, opacity: 0.7 }}>· verschoben</span>}
+                          </small>
                           {b.topic && <small className="lp-study__topic">{b.topic}</small>}
                         </button>
                       ))}
@@ -347,6 +351,11 @@ export default function StudyPlan({
                   <li key={b.id} className={b.past ? 'is-past' : ''} style={{ ['--c' as string]: `var(--${colorOf(b.examId)})` }}>
                     <span className="lp-list__when">
                       {b.date === data.today ? 'Heute' : weekday(b.date)} {ddmm(b.date)} · {b.start}–{b.end}
+                      {b.moved && !b.past && (
+                        <small style={{ marginLeft: 6, color: 'var(--muted)', fontWeight: 400 }} title="Ursprüngliche Zeit war nicht mehr frei">
+                          verschoben
+                        </small>
+                      )}
                     </span>
                     <span className="lp-list__what">
                       <b>{b.title.split(':')[0]}</b>

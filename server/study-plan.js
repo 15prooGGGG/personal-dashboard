@@ -13,8 +13,9 @@
 // freie Lücken des Tagesplans (Freistunden zählen), höchstens 2 Blöcke und
 // 3 h pro Tag, am Vorabend nur eine kurze Wiederholung. Gestrichene Blöcke
 // gelten als belegt, die Zeit rutscht in die nächste freie Lücke.
-// Vergangene Blöcke werden in data/study-plan.json gemerkt und zählen als
-// gelernt – so bleibt das Budget über die Tage stimmig.
+// Alle Blöcke werden in data/study-plan.json gemerkt. Begonnene zählen als
+// gelernt und belegen ihre Zeit; künftige bleiben stehen (Tag, Zeit, Thema),
+// solange sie gültig sind – nur was nicht mehr passt, wird versetzt (moved).
 // ===========================================================================
 import fs from 'node:fs'
 import path from 'node:path'
@@ -175,36 +176,85 @@ export function setSkipped({ date, start, end, skip }) {
   const same = (s) => s.date === date && s.start === start
   state.skipped = state.skipped.filter((s) => !same(s))
   if (skip) state.skipped.push({ date, start, end })
+  else {
+    // Zurückholen: der wegen des Streichens versetzte Block kommt wieder an
+    // seinen alten Platz (passt er dort nicht mehr, versetzt ihn die Planung).
+    const id = `${date}T${start}`
+    state.blocks = state.blocks.map((b) => {
+      if (b.from !== id) return b
+      const { moved, from, ...rest } = b
+      return { ...rest, date, start, end }
+    })
+  }
   saveState(state)
 }
 
 // ---- Verteilung ------------------------------------------------------------------
-/** Freie Lücken eines Tages (Minuten), ohne Puffer, Gestrichenes und Vergangenes. */
-function freeSlots(day, { nowMin, isToday, skipped }) {
-  const bed = day.bedtime.min
-  const busy = skipped.map((s) => ({ start: toMin(s.start), end: toMin(s.end) }))
+// Ein geplanter Block bleibt, wo er ist (Tag, Zeit, Thema), solange er gültig
+// ist. Neu gerechnet wird nur, was fehlt: ungültig gewordene Blöcke werden
+// einzeln versetzt (moved), das restliche Budget kommt in die freien Lücken.
+
+/** Schneidet [start, end] plus Puffer aus den Lücken heraus. */
+function cutSlots(slots, start, end, pad = BUFFER) {
   const out = []
-  for (const b of day.blocks) {
-    if (b.kind !== 'free') continue
-    let start = b.start + BUFFER
-    let end = Math.min(b.end - BUFFER, bed - WIND_DOWN)
-    // Freier Tag: erste Lücke beginnt beim Aufwachen – erst mal ankommen.
-    if (b.start <= day.wake.min) start = Math.max(start, day.wake.min + AFTER_WAKE)
-    if (isToday) start = Math.max(start, nowMin + 15)
-    // Gestrichene Zeiten herausschneiden
-    let parts = [{ start, end }]
-    for (const x of busy) {
-      parts = parts.flatMap((p) =>
-        x.end <= p.start || x.start >= p.end ? [p] : [{ start: p.start, end: x.start - BUFFER }, { start: x.end + BUFFER, end: p.end }]
-      )
+  for (const p of slots) {
+    if (end + pad <= p.start || start - pad >= p.end) {
+      out.push(p)
+      continue
     }
-    for (const p of parts) {
-      const s = ceil5(p.start)
-      const e = floor5(p.end)
-      if (e - s >= 30) out.push({ start: s, end: e })
+    for (const q of [
+      { start: p.start, end: floor5(start - pad) },
+      { start: ceil5(end + pad), end: p.end }
+    ]) {
+      if (q.end - q.start >= 30) out.push(q)
     }
   }
   return out.sort((a, b) => a.start - b.start)
+}
+
+/**
+ * Freie Lücken eines Tages (Minuten), ohne Puffer, belegte Zeiten (gestrichene
+ * und begonnene Blöcke) und alles vor minStart.
+ */
+function freeSlots(day, { minStart = 0, busy = [] }) {
+  const bed = day.bedtime.min
+  let out = []
+  for (const b of day.blocks) {
+    if (b.kind !== 'free') continue
+    let start = b.start + BUFFER
+    const end = Math.min(b.end - BUFFER, bed - WIND_DOWN)
+    // Freier Tag: erste Lücke beginnt beim Aufwachen – erst mal ankommen.
+    if (b.start <= day.wake.min) start = Math.max(start, day.wake.min + AFTER_WAKE)
+    start = Math.max(start, minStart)
+    const s = ceil5(start)
+    const e = floor5(end)
+    if (e - s >= 30) out.push({ start: s, end: e })
+  }
+  for (const x of busy) out = cutSlots(out, x.start, x.end)
+  return out.sort((a, b) => a.start - b.start)
+}
+
+const span = (b) => ({ start: toMin(b.start), end: toMin(b.end) })
+const lenOf = (b) => toMin(b.end) - toMin(b.start)
+const overlaps = (a, b) => a.start < b.end && b.start < a.end
+const byTime = (a, b) => (a.date + a.start).localeCompare(b.date + b.start)
+const TOPIC_SEP = ' · '
+const EVE_TOPIC = 'kurz wiederholen'
+
+/** Offene Lerneinheiten: Abschnitte, ohne Abschnitte einzelne Themen. */
+function unitsOf(topics) {
+  const open = topics.filter((t) => !t.done)
+  return open.some((t) => t.section) ? [...new Set(open.map((t) => t.section ?? 'Sonstiges'))] : open.map((t) => t.text)
+}
+
+/** Verteilt Einheiten der Reihe nach auf Blöcke (wie früher für alle Blöcke). */
+function spread(blocks, units) {
+  blocks.forEach((b, i) => {
+    if (!units.length) return
+    const from = Math.floor((i * units.length) / blocks.length)
+    const to = Math.max(from + 1, Math.floor(((i + 1) * units.length) / blocks.length))
+    b.topic = units.slice(from, to).join(TOPIC_SEP)
+  })
 }
 
 /**
@@ -218,76 +268,204 @@ export function scheduleStudy({ plan, exams, state = { blocks: [], skipped: [] }
   const today = plan.today
   const nowMin = plan.nowMin
   const isPast = (b) => b.date < today || (b.date === today && toMin(b.start) <= nowMin)
-  // Was schon begonnen hat, bleibt stehen und zählt.
+  // Was schon begonnen hat, bleibt stehen und zählt als gelernt.
   const past = state.blocks.filter(isPast)
   const skipped = state.skipped.filter((s) => s.date >= today)
+  const hitsSkip = (b) => skipped.some((s) => s.date === b.date && overlaps(span(s), span(b)))
 
   const upcoming = exams.filter((e) => e.date > today).map((e) => ({ ...e, id: examId(e), level: levelOf(e) }))
-  const slotsByDate = new Map()
+  const examById = new Map(upcoming.map((e) => [e.id, e]))
+  const dayByDate = new Map(plan.days.map((d) => [d.date, d]))
+  const windowOf = (e) => addDays(e.date, -RULES[e.level].windowDays)
+  const isEve = (date, e) => daysBetween(date, e.date) === 1
+  const doneOf = (id) => past.filter((b) => b.examId === id).reduce((a, b) => a + lenOf(b), 0)
+
+  // Belegt pro Tag: gestrichene und begonnene Blöcke (die laufen ja noch).
+  const busyOf = (date) => [...skipped.filter((s) => s.date === date), ...past.filter((b) => b.date === date)].map(span)
   const usedByDate = new Map() // date → { n, min }
-  for (const b of past.filter((b) => b.date === today)) {
-    const u = usedByDate.get(today) ?? { n: 0, min: 0 }
-    usedByDate.set(today, { n: u.n + 1, min: u.min + toMin(b.end) - toMin(b.start) })
-  }
-  for (const [i, day] of plan.days.entries()) {
-    slotsByDate.set(day.date, freeSlots(day, { nowMin, isToday: i === 0, skipped: skipped.filter((s) => s.date === day.date) }))
+  const usedOf = (date) => {
+    if (!usedByDate.has(date)) {
+      const done = past.filter((b) => b.date === date)
+      usedByDate.set(date, { n: done.length, min: done.reduce((a, b) => a + lenOf(b), 0) })
+    }
+    return usedByDate.get(date)
   }
 
+  // 1) Gespeicherte künftige Blöcke prüfen. Lücken dafür OHNE „jetzt + 15“ –
+  //    ein heutiger Block wandert nicht mit der Uhr.
+  const checkSlots = new Map(plan.days.map((d) => [d.date, freeSlots(d, { busy: busyOf(d.date) })]))
+  const pinned = []
+  const invalid = []
+  const seen = new Set()
+  for (const b of state.blocks.filter((b) => !isPast(b)).sort(byTime)) {
+    const key = `${b.date}T${b.start}`
+    if (seen.has(key)) continue // doppelte Einträge nur einmal
+    seen.add(key)
+    const e = examById.get(b.examId)
+    if (!e) continue // Klausur vorbei oder gelöscht: Block entfällt
+    const s = span(b)
+    const slots = checkSlots.get(b.date) ?? []
+    const inWindow = dayByDate.has(b.date) && b.date >= windowOf(e) && b.date < e.date
+    const fits = slots.some((x) => x.start <= s.start && s.end <= x.end)
+    const used = usedOf(b.date)
+    const limits = used.n < MAX_PER_DAY && used.min + lenOf(b) <= MAX_MIN_PER_DAY
+    if (inWindow && fits && !hitsSkip(b) && limits) {
+      pinned.push({ ...b, eve: isEve(b.date, e) })
+      checkSlots.set(b.date, cutSlots(slots, s.start, s.end))
+      used.n++
+      used.min += lenOf(b)
+    } else {
+      invalid.push(b)
+    }
+  }
+
+  // 2) Überschuss (gelernt + gepinnt > Budget + 30 Min): spätesten gepinnten
+  //    Block der Klausur entfernen, den Vorabend zuletzt.
+  const kept = []
+  for (const e of upcoming) {
+    const mine = pinned.filter((b) => b.examId === e.id)
+    let total = doneOf(e.id) + mine.reduce((a, b) => a + lenOf(b), 0)
+    while (total > RULES[e.level].budgetMin + 30 && mine.length) {
+      const study = mine.filter((b) => !b.eve)
+      const drop = (study.length ? study : mine).at(-1)
+      mine.splice(mine.indexOf(drop), 1)
+      total -= lenOf(drop)
+    }
+    kept.push(...mine)
+  }
+
+  // Lücken für alles, was neu gesetzt wird: heute erst ab jetzt + 15.
+  usedByDate.clear()
+  const slotsByDate = new Map()
+  for (const d of plan.days) {
+    let slots = freeSlots(d, { minStart: d.date === today ? nowMin + 15 : 0, busy: busyOf(d.date) })
+    for (const b of kept.filter((k) => k.date === d.date)) {
+      slots = cutSlots(slots, toMin(b.start), toMin(b.end))
+      const u = usedOf(d.date)
+      u.n++
+      u.min += lenOf(b)
+    }
+    slotsByDate.set(d.date, slots)
+  }
+  const place = (date, start, len, pad = BUFFER) => {
+    slotsByDate.set(date, cutSlots(slotsByDate.get(date) ?? [], start, start + len, pad))
+    const u = usedOf(date)
+    u.n++
+    u.min += len
+  }
+  const keptMin = (id) => kept.filter((b) => b.examId === id).reduce((a, b) => a + lenOf(b), 0)
+
+  // 3) Ungültig gewordene Blöcke einzeln versetzen: erst am selben Tag so nah
+  //    wie möglich an der alten Zeit, sonst in die nächste freie Lücke davor.
+  for (const b of invalid) {
+    const e = examById.get(b.examId)
+    const remaining = RULES[e.level].budgetMin - doneOf(e.id) - keptMin(e.id)
+    if (remaining < 30) continue
+    const len = Math.min(lenOf(b), Math.max(30, floor15(remaining)))
+    const eve = isEve(b.date, e)
+    const want = toMin(b.start)
+    const days = plan.days.filter((d) => d.date >= b.date && d.date >= windowOf(e) && d.date < e.date && isEve(d.date, e) === eve)
+    let spot = null
+    for (const d of days) {
+      const used = usedOf(d.date)
+      if (used.n >= MAX_PER_DAY || used.min + len > MAX_MIN_PER_DAY) continue
+      const options = (slotsByDate.get(d.date) ?? [])
+        .filter((x) => x.end - x.start >= len)
+        .map((x) => (d.date === b.date ? Math.min(Math.max(ceil5(want), x.start), floor5(x.end - len)) : x.start))
+      if (!options.length) continue
+      const start = d.date === b.date ? options.sort((p, q) => Math.abs(p - want) - Math.abs(q - want))[0] : options[0]
+      spot = { date: d.date, start }
+      break
+    }
+    if (!spot) continue // dann übernimmt die Restverteilung (oder es fehlt)
+    place(spot.date, spot.start, len)
+    kept.push({
+      ...b,
+      date: spot.date,
+      start: clock(spot.start),
+      end: clock(spot.start + len),
+      eve,
+      moved: true,
+      // Herkunft, damit „Zurückholen“ eines gestrichenen Blocks ihn wieder hinsetzt
+      from: b.from ?? `${b.date}T${b.start}`
+    })
+  }
+
+  // 4) Nur das fehlende Restbudget neu verteilen (Regeln wie bisher).
   const planned = []
   const summary = []
   for (const e of upcoming) {
     const r = RULES[e.level]
-    const first = addDays(e.date, -r.windowDays)
-    const doneMin = past.filter((b) => b.examId === e.id).reduce((a, b) => a + toMin(b.end) - toMin(b.start), 0)
-    let remaining = Math.max(0, r.budgetMin - doneMin)
-    const mine = []
-    const open = topicsOf(e).filter((t) => !t.done)
+    const first = windowOf(e)
+    const doneMin = doneOf(e.id)
+    let remaining = Math.max(0, r.budgetMin - doneMin - keptMin(e.id))
+    const fresh = []
+    const hasEve = () => kept.some((b) => b.examId === e.id && b.eve) || fresh.some((b) => b.eve)
 
-    for (const day of plan.days) {
-      const d = day.date
-      if (d < first || d >= e.date || remaining <= 0) continue
-      const daysLeft = daysBetween(d, e.date) // Tage bis zur Klausur inkl. heute
-      const eve = daysLeft === 1
-      let want = eve ? Math.min(remaining, EVE_MIN) : floor15(Math.max(BLOCK_MIN, remaining / daysLeft + 14))
-      want = Math.min(want, remaining)
-      const slots = slotsByDate.get(d) ?? []
-      const used = usedByDate.get(d) ?? { n: 0, min: 0 }
-      while (want >= 30 && used.n < MAX_PER_DAY && used.min < MAX_MIN_PER_DAY) {
-        const room = Math.min(want, BLOCK_MAX, MAX_MIN_PER_DAY - used.min)
-        const need = Math.min(room, eve ? 30 : BLOCK_MIN)
-        const slot = slots.find((s) => s.end - s.start >= need)
-        if (!slot) break
-        const len = floor15(Math.min(room, slot.end - slot.start)) || slot.end - slot.start
-        const block = { examId: e.id, date: d, start: clock(slot.start), end: clock(slot.start + len), eve }
-        mine.push(block)
-        slot.start += len + 15
-        if (slot.end - slot.start < 30) slots.splice(slots.indexOf(slot), 1)
-        used.n++
-        used.min += len
-        want -= len
-        remaining -= len
+    // Mehrere Durchgänge, bis nichts mehr passt: sonst bliebe nach dem ersten
+    // Lauf Budget offen, das erst der nächste Abruf verteilt – der Plan wäre
+    // nicht beim ersten Mal fertig.
+    for (let pass = 0, before = -1; pass < 4 && remaining >= 30 && remaining !== before; pass++) {
+      before = remaining
+      for (const day of plan.days) {
+        const d = day.date
+        if (d < first || d >= e.date || remaining <= 0) continue
+        const daysLeft = daysBetween(d, e.date) // Tage bis zur Klausur inkl. heute
+        const eve = daysLeft === 1
+        if (eve && hasEve()) continue
+        let want = eve ? Math.min(remaining, EVE_MIN) : floor15(Math.max(BLOCK_MIN, remaining / daysLeft + 14))
+        want = Math.min(want, remaining)
+        const used = usedOf(d)
+        while (want >= 30 && used.n < MAX_PER_DAY && used.min < MAX_MIN_PER_DAY) {
+          const room = Math.min(want, BLOCK_MAX, MAX_MIN_PER_DAY - used.min)
+          const need = Math.min(room, eve ? 30 : BLOCK_MIN)
+          const slot = (slotsByDate.get(d) ?? []).find((s) => s.end - s.start >= need)
+          if (!slot) break
+          const len = floor15(Math.min(room, slot.end - slot.start)) || slot.end - slot.start
+          fresh.push({ examId: e.id, date: d, start: clock(slot.start), end: clock(slot.start + len), eve })
+          place(d, slot.start, len, 15)
+          want -= len
+          remaining -= len
+        }
       }
-      usedByDate.set(d, used)
     }
 
-    // Offene Abschnitte (ohne Abschnitte: einzelne Themen) der Reihe nach auf
-    // die Blöcke aufteilen, Vorabend = Wiederholung.
+    // Themen bleiben am Block. Neu zugeordnet wird nur ein Block, dessen
+    // Abschnitt komplett abgehakt wurde oder aus der Notiz verschwunden ist:
+    // er bekommt den nächsten offenen Abschnitt, der noch an keinem Block hängt.
+    const units = unitsOf(topicsOf(e))
+    const mine = [...kept.filter((b) => b.examId === e.id), ...fresh].sort(byTime)
     const study = mine.filter((b) => !b.eve)
-    const units = open.some((t) => t.section) ? [...new Set(open.map((t) => t.section ?? 'Sonstiges'))] : open.map((t) => t.text)
-    study.forEach((b, i) => {
-      if (!units.length) return
-      const from = Math.floor((i * units.length) / study.length)
-      const to = Math.max(from + 1, Math.floor(((i + 1) * units.length) / study.length))
-      b.topic = units.slice(from, to).join(' · ')
-    })
+    const lost = []
+    const bare = []
+    for (const b of study) {
+      const had = b.topic && b.topic !== EVE_TOPIC ? b.topic.split(TOPIC_SEP) : []
+      const still = had.filter((u) => units.includes(u))
+      if (still.length) b.topic = still.join(TOPIC_SEP)
+      else {
+        delete b.topic
+        ;(had.length ? lost : bare).push(b)
+      }
+    }
+    const attached = new Set(study.flatMap((b) => (b.topic ? b.topic.split(TOPIC_SEP) : [])))
+    for (const b of lost) {
+      const next = units.find((u) => !attached.has(u))
+      if (!next) break
+      b.topic = next
+      attached.add(next)
+    }
+    // Blöcke ohne Thema (neu oder bisher ohne Notiz): freie Abschnitte der
+    // Reihe nach, sind keine mehr frei, alle offenen wie früher.
+    const free = units.filter((u) => !attached.has(u))
+    spread(bare, free.length ? free : units)
     for (const b of mine) {
-      if (b.eve) b.topic = 'kurz wiederholen'
+      if (b.eve) b.topic = EVE_TOPIC
       b.title = `${shortName(e.subject)}${b.topic ? `: ${b.topic}` : ''}`
     }
     planned.push(...mine)
 
     const horizonEnd = plan.days[plan.days.length - 1]?.date ?? today
-    const plannedMin = mine.reduce((a, b) => a + toMin(b.end) - toMin(b.start), 0)
+    const plannedMin = mine.reduce((a, b) => a + lenOf(b), 0)
     summary.push({
       id: e.id,
       budgetMin: r.budgetMin,
@@ -299,7 +477,7 @@ export function scheduleStudy({ plan, exams, state = { blocks: [], skipped: [] }
     })
   }
 
-  const blocks = [...past.map((b) => ({ ...b, past: true })), ...planned].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start))
+  const blocks = [...past.map((b) => ({ ...b, past: true })), ...planned].sort(byTime)
   return { blocks, skipped, summary }
 }
 
