@@ -167,3 +167,9 @@ export const SavingsIcon = (p: P) => (
     <path d="M18 5v9" />
   </svg>
 )
+export const ClockIcon = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="8.5" />
+    <path d="M12 7.5V12l3 2" />
+  </svg>
+)

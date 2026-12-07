@@ -338,7 +338,7 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
       </section>
 
       <div id="hc-day" className="hc hc--day">
-        <DayPlan data={dayPlan.data} loading={dayPlan.loading} onReload={dayPlan.reload} />
+        <DayPlan data={dayPlan.data} loading={dayPlan.loading} onOpenFull={() => onOpen('dayplan')} />
       </div>
 
       <div className="ov-side">
