@@ -1,7 +1,5 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
-import Showcase from '../components/Showcase.tsx'
-import type { ShowcaseArea } from '../components/Showcase.tsx'
 import DayPlan from '../components/DayPlan.tsx'
 import StudyPlan from '../components/StudyPlan.tsx'
 import type { StudyPlanData } from '../components/StudyPlan.tsx'
@@ -14,9 +12,9 @@ import type { Quote, CalendarEvent, MailItem, SubstitutionPlan } from '../types.
 import { DEFAULT_SYMBOL } from './MarketsSection.tsx'
 
 // ===========================================================================
-// Startseite: ruhiger Kopf mit einem Satz über den Tag, darunter die Bühne
-// der Tagesplan (siehe DayPlan.tsx) und die Bühne „Was heute zählt“
-// (Scroll-Stapel, siehe Showcase.tsx).
+// Startseite: ruhiger Kopf mit einem Satz über den Tag, darunter eine
+// Kennzahlenleiste, der Tag als Zeitleiste (DayPlan.tsx) mit Körper, Schule
+// und Depot daneben, dann Termine/Postfach/Projekte und der Lernplan.
 // ===========================================================================
 
 interface WhoopData {
@@ -108,15 +106,37 @@ function shortSubject(s: string) {
 }
 
 // Kleine Bausteine für die Karten
-function Top({ label, dot, right }: { label: string; dot?: string; right?: ReactNode }) {
+// Kleine Bausteine für die Karten
+function Card({
+  id,
+  title,
+  note,
+  onOpen,
+  openLabel,
+  children,
+  className = ''
+}: {
+  id?: string
+  title: string
+  note?: ReactNode
+  onOpen?: () => void
+  openLabel?: string
+  children: ReactNode
+  className?: string
+}) {
   return (
-    <div className="sx-top">
-      <span className="sx-lab">
-        {dot && <i style={{ background: dot }} />}
-        {label}
-      </span>
-      {right}
-    </div>
+    <section id={id} className={`hc ${className}`} aria-label={title}>
+      <div className="hc-head">
+        <h2 className="hc-title">{title}</h2>
+        {note && <span className="hc-note">{note}</span>}
+      </div>
+      {children}
+      {onOpen && (
+        <button className="hc-open" onClick={onOpen}>
+          {openLabel ?? 'Öffnen'} →
+        </button>
+      )}
+    </section>
   )
 }
 const Loading = () => <div className="sx-meta">Lädt …</div>
@@ -140,8 +160,6 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
     return () => clearInterval(t)
   }, [])
 
-  const jump = useRef<((k: number) => void) | null>(null)
-
   // ---- abgeleitete Werte -------------------------------------------------
   const rec = whoop.data?.recovery ?? null
   const night = sleep.data?.days?.[0]?.sleep ?? null
@@ -164,448 +182,49 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
       }))
     : events.filter(isExam).filter((e) => daysUntil(e.start) >= 0).map((e) => ({ id: e.id, title: examName(e.title), kind: '', start: e.start }))
   const examDate = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace(',', '')
-  const examWeekday = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { weekday: 'short' })
-  const examDayMonth = (iso: string) => new Date(iso).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
   const agenda = events.filter((e) => !isExam(e)).slice(0, 4)
   const hero = quotes.find((q) => q.symbol === DEFAULT_SYMBOL) ?? quotes[0]
 
   // Projekte: Notizen in einem Projektordner zu einem Projekt zusammenfassen.
   const projects = useMemo(() => {
-    const groups = new Map<string, { name: string; open: number; notes: { title: string; open: number }[] }>()
+    const groups = new Map<string, { name: string; open: number }>()
     for (const p of vault.data?.projects ?? []) {
       const seg = p.path.split('/')[1] ?? p.title
       const name = seg.replace(/\.md$/, '')
-      const g = groups.get(name) ?? { name, open: 0, notes: [] }
+      const g = groups.get(name) ?? { name, open: 0 }
       g.open += p.openTasks
-      if (p.openTasks) g.notes.push({ title: p.title, open: p.openTasks })
       groups.set(name, g)
     }
-    return [...groups.values()].sort((a, b) => b.open - a.open)
+    return [...groups.values()].filter((g) => g.open > 0).sort((a, b) => b.open - a.open)
   }, [vault.data])
-  const topProject = projects[0]
 
-  // ---- Chart für den Depot-Screen ----------------------------------------
+  // ---- Chart für die Depot-Karte -----------------------------------------
   const chart = useMemo(() => {
     const pts = history?.points.map((p) => p.close).filter((v): v is number => v != null) ?? []
     if (pts.length < 2) return null
-    const W = 300, H = 90
+    const W = 300, H = 80
     const min = Math.min(...pts), max = Math.max(...pts), span = max - min || 1
-    const x = (i: number) => (i / (pts.length - 1)) * (W - 6) + 3
+    const x = (i: number) => (i / (pts.length - 1)) * (W - 4) + 2
     const y = (v: number) => 6 + (1 - (v - min) / span) * (H - 12)
     let d = `M${x(0)} ${y(pts[0])}`
     for (let i = 1; i < pts.length; i++) {
       const mx = (x(i - 1) + x(i)) / 2
       d += ` C${mx} ${y(pts[i - 1])} ${mx} ${y(pts[i])} ${x(i)} ${y(pts[i])}`
     }
-    return { d, area: `${d} L${x(pts.length - 1)} ${H} L${x(0)} ${H} Z` }
+    const month = ((pts[pts.length - 1] - pts[0]) / pts[0]) * 100
+    return { d, area: `${d} L${x(pts.length - 1)} ${H} L${x(0)} ${H} Z`, month }
   }, [history])
 
-  // ---- Bereiche & Screens ------------------------------------------------
-  const stages = night
-    ? [
-        { label: 'Tief', ms: night.deepMs, c: '#2a3fae' },
-        { label: 'REM', ms: night.remMs, c: '#5b7fff' },
-        { label: 'Leicht', ms: night.lightMs, c: '#a9bcff' },
-        { label: 'Wach', ms: night.awakeMs, c: '#ffb547' }
-      ]
-    : []
   const needMs = night?.need ? night.need.baselineMs + night.need.debtMs + night.need.strainMs - night.need.napMs : null
-
-  const areas: ShowcaseArea[] = [
-    {
-      id: 'body',
-      name: 'Körper',
-      openLabel: 'Schlaf öffnen',
-      glow: '#6fd3c0',
-      onOpen: () => onOpen('sleep'),
-      cards: [
-        {
-          key: 'whoop',
-          pos: [3, 20, 52],
-          content: !rec ? (
-            <>
-              <Top label="WHOOP · heute" />
-              {whoop.loading ? <Loading /> : <div className="sx-meta">Keine Recovery-Daten.</div>}
-            </>
-          ) : (
-            <>
-              <Top
-                label="WHOOP · heute"
-                dot="var(--good)"
-                right={<span className="sx-tag is-hot">{rec.score >= 67 ? 'grün' : rec.score >= 34 ? 'gelb' : 'rot'}</span>}
-              />
-              <div className="sx-ringwrap">
-                <svg viewBox="0 0 72 72" aria-hidden>
-                  <circle cx="36" cy="36" r="30" className="sx-ring-track" />
-                  <circle cx="36" cy="36" r="30" className="sx-ring" style={{ ['--f' as string]: rec.score / 100 }} />
-                </svg>
-                <div>
-                  <div className="sx-big num">
-                    {Math.round(rec.score)}
-                    <small>%</small>
-                  </div>
-                  <div className="sx-meta">
-                    Recovery · HRV {Math.round(rec.hrv)} ms · Ruhepuls {Math.round(rec.restingHr)}
-                  </div>
-                </div>
-              </div>
-              {training && (
-                <div className="sx-row">
-                  <span>{training.title}</span>
-                </div>
-              )}
-            </>
-          )
-        },
-        {
-          key: 'night',
-          dark: true,
-          pos: [55, 5, 33],
-          content: !night ? (
-            <>
-              <Top label="Letzte Nacht" />
-              {sleep.loading ? <Loading /> : <div className="sx-meta">Keine Schlafdaten.</div>}
-            </>
-          ) : (
-            <>
-              <Top label="Letzte Nacht" right={<span className="sx-meta">{clock(night.bedtime)}–{clock(night.wake)}</span>} />
-              <div className="sx-big num">{hm(night.durationMs)}</div>
-              <div className="sx-meta">
-                {needMs ? `Bedarf ${hm(needMs)}` : ''}
-                {night.performance != null ? ` · Performance ${Math.round(night.performance)} %` : ''}
-              </div>
-              <div className="sx-stages">
-                {stages.map((s) => (
-                  <span key={s.label} style={{ flex: s.ms, background: s.c }} />
-                ))}
-              </div>
-              <div className="sx-legend">
-                {stages.map((s) => (
-                  <div key={s.label}>
-                    {s.label}
-                    <b>{hm(s.ms)}</b>
-                  </div>
-                ))}
-              </div>
-              <div className="sx-row">
-                <span>Aufwacher</span>
-                <b>{night.disturbances}</b>
-              </div>
-              {night.efficiency != null && (
-                <div className="sx-row">
-                  <span>Effizienz</span>
-                  <b>{Math.round(night.efficiency)} %</b>
-                </div>
-              )}
-              {coachPlan && <div className="sx-note">Heute spätestens {coachPlan.bedtime} ins Bett</div>}
-            </>
-          )
-        }
-      ]
-    },
-    {
-      id: 'school',
-      name: 'Schule',
-      openLabel: 'Stundenplan öffnen',
-      glow: '#ff8f6b',
-      onOpen: () => onOpen('stundenplan'),
-      cards: [
-        {
-          key: 'lessons',
-          dark: true,
-          pos: [3, 10, 46],
-          content: !up ? (
-            <>
-              <Top label="Stundenplan" />
-              {plan.loading ? <Loading /> : <div className="sx-meta">Kein Unterricht in Sicht.</div>}
-            </>
-          ) : (
-            <>
-              <Top
-                label={`${upLabel} · ${up.day.slice(0, 2)} ${up.week}`}
-                dot="#ff8f6b"
-                right={
-                  subs.data?.configured ? (
-                    <span className="sx-tag">{subs.data.total ? `${subs.data.total} ${subs.data.total === 1 ? 'Vertretung' : 'Vertretungen'}` : 'keine Vertretung'}</span>
-                  ) : undefined
-                }
-              />
-              {nextBlock && (
-                <h3 className="sx-h">
-                  {nextBlock.subject} um {nextBlock.start}
-                </h3>
-              )}
-              {upBlocks.map((b) => (
-                <div className="sx-lesson" key={`${b.start}-${b.subject}`}>
-                  <time>{b.start}</time>
-                  <b>{b.subject}</b>
-                  {b.room && <span className="sx-tag">{b.room}</span>}
-                </div>
-              ))}
-            </>
-          )
-        },
-        {
-          key: 'exams',
-          pos: [51, 2, 45],
-          content: (
-            <>
-              <Top label="Klausuren" right={exams.length ? <span className="sx-meta">{exams.length} anstehend</span> : undefined} />
-              {exams.length === 0 ? (
-                examPlan.loading || cal.loading ? <Loading /> : <div className="sx-meta">Keine Klausuren geplant.</div>
-              ) : (
-                <>
-                  {/* Nächste Klausur groß, die folgenden kompakt darunter */}
-                  <div className="sx-exam-next">
-                    <div className="sx-big num">
-                      {daysUntil(exams[0].start)}
-                      <small>{daysUntil(exams[0].start) === 1 ? 'Tag' : 'Tage'}</small>
-                    </div>
-                    <div>
-                      <b>{exams[0].title}</b>
-                      <div className="sx-meta">
-                        {[exams[0].kind, examDate(exams[0].start)].filter(Boolean).join(' · ')}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="sx-exam-list">
-                    {exams.slice(1, 6).map((e) => {
-                      const d = daysUntil(e.start)
-                      return (
-                        <div className="sx-exam" key={e.id}>
-                          <span className="sx-exam__t">{e.title}</span>
-                          {/* Wochentag fällt auf dem Handy weg (CSS) */}
-                          <span className="sx-meta num">
-                            <span className="sx-exam__wd">{examWeekday(e.start)} </span>
-                            {examDayMonth(e.start)}
-                          </span>
-                          <span className={`sx-tag ${d <= 14 ? 'is-hot' : ''}`}>{d} T</span>
-                        </div>
-                      )
-                    })}
-                    {exams.length > 6 && <div className="sx-meta">+ {exams.length - 6} weitere bis {examDate(exams[exams.length - 1].start)}</div>}
-                  </div>
-                </>
-              )}
-            </>
-          )
-        },
-        {
-          key: 'subs',
-          pos: [53, 63, 43],
-          content: (
-            <>
-              <Top
-                label="Vertretungsplan"
-                dot={subs.data?.total ? 'var(--warm)' : 'var(--good)'}
-                right={subs.data?.fetchedAt ? <span className="sx-meta">{relativeTime(subs.data.fetchedAt)}</span> : undefined}
-              />
-              {!subs.data ? (
-                subs.loading ? <Loading /> : <div className="sx-meta">Gerade nicht erreichbar.</div>
-              ) : (
-                <>
-                  <h3 className="sx-h">{subs.data.total ? `${subs.data.total} Änderung${subs.data.total === 1 ? '' : 'en'}` : 'Keine Änderungen'}</h3>
-                  {subs.data.who && <div className="sx-meta">{subs.data.who}</div>}
-                </>
-              )}
-            </>
-          )
-        }
-      ]
-    },
-    {
-      id: 'money',
-      name: 'Geld',
-      openLabel: 'Aktien öffnen',
-      glow: '#7aa2ff',
-      onOpen: () => onOpen('stocks'),
-      cards: [
-        {
-          key: 'hero',
-          pos: [3, 10, 55],
-          content: (
-            <>
-              <Top
-                label={`${hero?.name ?? 'Depot'} · 1 Monat`}
-                right={
-                  hero?.changePercent != null ? (
-                    <span className={`sx-tag ${hero.changePercent < 0 ? 'is-down' : 'is-hot'}`}>{formatPercent(hero.changePercent)} heute</span>
-                  ) : undefined
-                }
-              />
-              <div className="sx-big num">{hero?.price != null ? formatCurrency(hero.price, hero.currency) : '–'}</div>
-              {chart ? (
-                <svg className="sx-chart" viewBox="0 0 300 90" preserveAspectRatio="none" aria-label="Kursverlauf über einen Monat">
-                  <defs>
-                    <pattern id="sx-hatch" width="6" height="6" patternTransform="rotate(45)" patternUnits="userSpaceOnUse">
-                      <line x1="0" y1="0" x2="0" y2="6" stroke="var(--accent-deep)" strokeWidth="2.4" opacity="0.18" />
-                    </pattern>
-                  </defs>
-                  <path d={chart.area} fill="url(#sx-hatch)" />
-                  <path d={chart.d} fill="none" stroke="var(--accent-deep)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-                </svg>
-              ) : (
-                <div className="sx-meta">Verlauf lädt …</div>
-              )}
-            </>
-          )
-        },
-        {
-          key: 'watch',
-          dark: true,
-          pos: [58, 8, 32],
-          content: (
-            <>
-              <Top label="Watchlist" />
-              {quotes.slice(0, 5).map((q) => (
-                <div className="sx-row" key={q.symbol}>
-                  <span>{q.short ?? q.name}</span>
-                  <b className="num">
-                    {q.changePercent != null ? (
-                      <span className={q.changePercent < 0 ? 'sx-down' : 'sx-up'}>{formatPercent(q.changePercent)}</span>
-                    ) : (
-                      '–'
-                    )}
-                  </b>
-                </div>
-              ))}
-              <button className="sx-btn" onClick={() => onOpen('watchlist')}>
-                Watchlist öffnen
-              </button>
-            </>
-          )
-        }
-      ]
-    },
-    {
-      id: 'projects',
-      name: 'Projekte',
-      openLabel: 'Second Brain öffnen',
-      glow: '#c58ce8',
-      onOpen: () => onOpen('vault'),
-      cards: [
-        {
-          key: 'proj',
-          pos: [4, 12, 51],
-          content: (
-            <>
-              <Top
-                label="Second Brain"
-                right={vault.data?.counts ? <span className="sx-meta">{vault.data.counts.projects} aktiv · {vault.data.counts.openTasks} offen</span> : undefined}
-              />
-              {!topProject ? (
-                vault.loading ? <Loading /> : <div className="sx-meta">Keine Projekte gefunden.</div>
-              ) : (
-                <>
-                  <h3 className="sx-h">
-                    {topProject.name}: {topProject.open} offene Punkte
-                  </h3>
-                  <div className="sx-bars">
-                    {projects.slice(0, 4).map((p, i) => (
-                      <div className="sx-bar" key={p.name}>
-                        <span>{p.name}</span>
-                        <b>{p.open}</b>
-                        <i style={{ ['--v' as string]: `${(p.open / (topProject.open || 1)) * 100}%`, ['--c' as string]: ['#b36be0', 'var(--accent)', 'var(--good)', '#ffb547'][i] }} />
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
-            </>
-          )
-        },
-        {
-          key: 'projdetail',
-          dark: true,
-          pos: [56, 8, 34],
-          content: (
-            <>
-              <Top label={topProject ? topProject.name : 'Projekt'} />
-              {topProject ? (
-                <>
-                  <div className="sx-big num">{topProject.open}</div>
-                  <div className="sx-meta">offene Punkte</div>
-                  {topProject.notes.slice(0, 3).map((n) => (
-                    <div className="sx-row" key={n.title}>
-                      <span>{n.title}</span>
-                      <b>{n.open}</b>
-                    </div>
-                  ))}
-                </>
-              ) : (
-                <Loading />
-              )}
-            </>
-          )
-        }
-      ]
-    },
-    {
-      id: 'agenda',
-      name: 'Termine',
-      openLabel: 'Kalender öffnen',
-      glow: '#9fd36b',
-      onOpen: () => onOpen('calendar'),
-      cards: [
-        {
-          key: 'events',
-          pos: [4, 12, 50],
-          content: (
-            <>
-              <Top label="Kalender · nächste Tage" />
-              {agenda.length === 0 ? (
-                cal.loading ? <Loading /> : <div className="sx-meta">Keine Termine.</div>
-              ) : (
-                agenda.map((e) => (
-                  <div className="sx-row" key={`${e.id}-${e.start}`}>
-                    <span>
-                      <b>{e.title}</b>
-                      <br />
-                      <span className="sx-meta">
-                        {weekday(e.start)} · {e.allDay ? 'ganztägig' : clock(e.start)}
-                      </span>
-                    </span>
-                    <span className={`sx-tag ${daysUntil(e.start) <= 1 ? 'is-hot' : ''}`}>{countdownLabel(e.start)}</span>
-                  </div>
-                ))
-              )}
-            </>
-          )
-        },
-        {
-          key: 'mail',
-          dark: true,
-          pos: [54, 10, 38],
-          content: (
-            <>
-              <Top label="Postfach · wichtig" right={mail.data?.mails?.length ? <span className="sx-tag">{mail.data.mails.length}</span> : undefined} />
-              {(mail.data?.mails ?? []).length === 0 ? (
-                mail.loading ? <Loading /> : <div className="sx-meta">Nichts Wichtiges.</div>
-              ) : (
-                mail.data!.mails.slice(0, 3).map((m) => (
-                  <div className="sx-row" key={m.id}>
-                    <span>
-                      <b>{m.subject}</b>
-                      <br />
-                      <span className="sx-meta">
-                        {m.sender} · {relativeTime(m.receivedAt)}
-                      </span>
-                    </span>
-                  </div>
-                ))
-              )}
-            </>
-          )
-        }
-      ]
-    }
-  ]
+  const recColor = !rec ? 'var(--line-strong)' : rec.score >= 67 ? 'var(--good)' : rec.score >= 34 ? 'var(--amber)' : 'var(--down)'
+  const recWord = !rec ? '' : rec.score >= 67 ? 'Gut erholt' : rec.score >= 34 ? 'Mittel erholt' : 'Wenig erholt'
 
   // ---- Kopf: ein Satz über den Tag ---------------------------------------
   const words = `${greeting(now)}, Lauri.`.split(' ')
   const examSoon = exams[0]
-  const Tok = ({ k, children, dot }: { k: number; children: ReactNode; dot?: string }) => (
-    <button className="ov-tok" onClick={() => jump.current?.(k)}>
+  const jump = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  const Tok = ({ to, children, dot }: { to: string; children: ReactNode; dot?: string }) => (
+    <button className="ov-tok" onClick={() => jump(to)}>
       {dot && <i style={{ background: dot }} />}
       {children}
     </button>
@@ -615,7 +234,7 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
     clauses.push(
       <>
         Du bist zu{' '}
-        <Tok k={0} dot={rec.score >= 67 ? 'var(--good)' : rec.score >= 34 ? 'var(--amber)' : 'var(--down)'}>
+        <Tok to="hc-body" dot={recColor}>
           {Math.round(rec.score)} % erholt
         </Tok>
       </>
@@ -624,7 +243,7 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
     clauses.push(
       <>
         {up.inDays === 0 ? 'als Nächstes kommt' : `${upLabel} beginnt um`}{' '}
-        <Tok k={1}>
+        <Tok to="hc-day">
           {nextBlock.start} {nextBlock.subject}
         </Tok>
       </>
@@ -632,9 +251,39 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
   if (examSoon)
     clauses.push(
       <>
-        {examName(examSoon.title)} ist in <Tok k={1}>{countdownLabel(examSoon.start).replace('in ', '')}</Tok>
+        {examSoon.title} ist in <Tok to="hc-school">{countdownLabel(examSoon.start).replace('in ', '')}</Tok>
       </>
     )
+
+  // ---- Kennzahlenleiste ----------------------------------------------------
+  const kpis: { label: string; value: ReactNode; note: ReactNode; tone?: string; to: string }[] = [
+    {
+      label: 'Recovery',
+      value: rec ? `${Math.round(rec.score)} %` : '–',
+      note: rec ? `HRV ${Math.round(rec.hrv)} ms · Puls ${Math.round(rec.restingHr)}` : whoop.loading ? 'lädt …' : 'keine Daten',
+      tone: rec ? recColor : undefined,
+      to: 'hc-body'
+    },
+    {
+      label: 'Schlaf',
+      value: night ? hm(night.durationMs) : '–',
+      note: night ? (needMs ? `Bedarf ${hm(needMs)}` : `${clock(night.bedtime)}–${clock(night.wake)}`) : sleep.loading ? 'lädt …' : 'keine Daten',
+      to: 'hc-body'
+    },
+    {
+      label: 'Nächste Klausur',
+      value: examSoon ? `${daysUntil(examSoon.start)} ${daysUntil(examSoon.start) === 1 ? 'Tag' : 'Tage'}` : '–',
+      note: examSoon ? `${examSoon.title} · ${examDate(examSoon.start)}` : 'nichts geplant',
+      to: 'hc-school'
+    },
+    {
+      label: hero?.short ?? hero?.name ?? 'Depot',
+      value: hero?.price != null ? formatCurrency(hero.price, hero.currency) : '–',
+      note: hero?.changePercent != null ? `${formatPercent(hero.changePercent)} heute` : 'Kurs lädt …',
+      tone: hero?.changePercent != null ? (hero.changePercent < 0 ? 'var(--down)' : 'var(--up)') : undefined,
+      to: 'hc-money'
+    }
+  ]
 
   return (
     <div className="ov">
@@ -676,19 +325,221 @@ export default function OverviewSection({ quotes, onOpen }: { quotes: Quote[]; o
         )}
       </header>
 
-      <DayPlan data={dayPlan.data} loading={dayPlan.loading} onReload={dayPlan.reload} />
+      <section className="ov-kpis" aria-label="Kennzahlen">
+        {kpis.map((k) => (
+          <button key={k.label} className="ov-kpi" onClick={() => jump(k.to)}>
+            <span className="ov-kpi__l">{k.label}</span>
+            <span className="ov-kpi__v num">{k.value}</span>
+            <span className="ov-kpi__n" style={k.tone ? { color: k.tone } : undefined}>
+              {k.note}
+            </span>
+          </button>
+        ))}
+      </section>
 
-      <Showcase title="Was heute zählt" areas={areas} jumpRef={jump} />
+      <div className="ov-main">
+        <div id="hc-day" className="hc hc--day">
+          <DayPlan data={dayPlan.data} loading={dayPlan.loading} onReload={dayPlan.reload} />
+        </div>
 
-      <StudyPlan
-        data={studyPlan.data}
-        loading={studyPlan.loading}
-        dayPlan={dayPlan.data}
-        onChange={() => {
-          studyPlan.reload()
-          dayPlan.reload()
-        }}
-      />
+        <div className="ov-side">
+          <Card id="hc-body" title={rec ? recWord : 'Körper'} note={night ? `${clock(night.bedtime)}–${clock(night.wake)}` : undefined} onOpen={() => onOpen('sleep')} openLabel="Schlaf">
+            {!rec ? (
+              whoop.loading ? <Loading /> : <div className="sx-meta">Keine Recovery-Daten.</div>
+            ) : (
+              <div className="hc-body">
+                <svg className="hc-ring" viewBox="0 0 88 88" aria-hidden>
+                  <circle cx="44" cy="44" r="38" className="hc-ring__track" />
+                  <circle cx="44" cy="44" r="38" className="hc-ring__val" style={{ stroke: recColor, ['--f' as string]: rec.score / 100 }} />
+                  <text x="44" y="51" textAnchor="middle" className="hc-ring__num">
+                    {Math.round(rec.score)}
+                  </text>
+                </svg>
+                <div className="hc-stack">
+                  <span className="hc-strong">
+                    {night ? `${hm(night.durationMs)} Schlaf` : 'Schlaf fehlt'}
+                    {night?.performance != null ? ` · ${Math.round(night.performance)} %` : ''}
+                  </span>
+                  {training && <span className="sx-meta">{training.title}</span>}
+                  {coachPlan && <span className="sx-meta">Heute spätestens {coachPlan.bedtime} ins Bett</span>}
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card
+            id="hc-school"
+            title="Schule"
+            note={subs.data?.fetchedAt ? `Vertretung ${relativeTime(subs.data.fetchedAt)}` : undefined}
+            onOpen={() => onOpen('substitutions')}
+            openLabel="Vertretungsplan"
+          >
+            <div className="hc-rows">
+              <div className="hc-row">
+                <i style={{ background: subs.data?.total ? 'var(--warm)' : 'var(--good)' }} />
+                <span>
+                  <b>
+                    {!subs.data
+                      ? subs.loading
+                        ? 'Vertretung lädt …'
+                        : 'Vertretungsplan nicht erreichbar'
+                      : subs.data.total
+                        ? `${subs.data.total} Änderung${subs.data.total === 1 ? '' : 'en'}`
+                        : 'Keine Änderungen'}
+                  </b>
+                  {subs.data?.who && <span className="sx-meta"> · {subs.data.who}</span>}
+                </span>
+              </div>
+              {up && nextBlock && (
+                <div className="hc-row">
+                  <i style={{ background: 'var(--accent)' }} />
+                  <span>
+                    <b>
+                      {upLabel === 'heute' ? 'Als Nächstes' : `Erste Stunde ${upLabel}`}: {nextBlock.subject}
+                    </b>
+                    <span className="sx-meta">
+                      {' '}
+                      · {nextBlock.start}
+                      {nextBlock.room ? ` · ${nextBlock.room}` : ''}
+                    </span>
+                  </span>
+                </div>
+              )}
+            </div>
+            {exams.length > 0 ? (
+              <div className="hc-exams">
+                {exams.slice(0, 4).map((e) => {
+                  const d = daysUntil(e.start)
+                  return (
+                    <div className="hc-exam" key={e.id}>
+                      <span className="hc-exam__t">
+                        {e.title}
+                        {e.kind ? <span className="sx-meta"> {e.kind}</span> : null}
+                      </span>
+                      <span className="sx-meta num">{examDate(e.start)}</span>
+                      <span className={`sx-tag ${d <= 14 ? 'is-hot' : ''}`}>{d} T</span>
+                    </div>
+                  )
+                })}
+              </div>
+            ) : examPlan.loading || cal.loading ? (
+              <Loading />
+            ) : (
+              <div className="sx-meta">Keine Klausuren geplant.</div>
+            )}
+          </Card>
+
+          <Card
+            id="hc-money"
+            title={hero?.name ?? 'Depot'}
+            note={
+              chart ? (
+                <span style={{ color: chart.month < 0 ? 'var(--down)' : 'var(--up)' }}>1 Monat {formatPercent(chart.month)}</span>
+              ) : undefined
+            }
+            onOpen={() => onOpen('stocks')}
+            openLabel="Aktien"
+          >
+            {chart ? (
+              <svg className="hc-chart" viewBox="0 0 300 80" preserveAspectRatio="none" aria-label="Kursverlauf über einen Monat">
+                <path d={chart.area} className="hc-chart__area" />
+                <path d={chart.d} className="hc-chart__line" vectorEffect="non-scaling-stroke" />
+              </svg>
+            ) : (
+              <div className="sx-meta">Verlauf lädt …</div>
+            )}
+            <div className="hc-quotes">
+              {quotes.slice(0, 4).map((q) => (
+                <div className="hc-quote" key={q.symbol}>
+                  <span>{q.short ?? q.name}</span>
+                  <b className={`num ${q.changePercent != null && q.changePercent < 0 ? 'down' : 'up'}`}>
+                    {q.changePercent != null ? formatPercent(q.changePercent) : '–'}
+                  </b>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
+
+      <div className="ov-trio">
+        <Card title="Termine" note="nächste Tage" onOpen={() => onOpen('calendar')} openLabel="Kalender">
+          {agenda.length === 0 ? (
+            cal.loading ? <Loading /> : <div className="sx-meta">Keine Termine.</div>
+          ) : (
+            <div className="hc-list">
+              {agenda.map((e) => (
+                <div className="hc-li" key={`${e.id}-${e.start}`}>
+                  <span className="hc-li__main">
+                    <b>{e.title}</b>
+                    <span className="sx-meta">
+                      {weekday(e.start)} · {e.allDay ? 'ganztägig' : clock(e.start)}
+                    </span>
+                  </span>
+                  <span className={`sx-tag ${daysUntil(e.start) <= 1 ? 'is-hot' : ''}`}>{countdownLabel(e.start)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card
+          title="Wichtig"
+          note={mail.data?.mails?.length ? `${mail.data.mails.length} Mail${mail.data.mails.length === 1 ? '' : 's'}` : undefined}
+          onOpen={() => onOpen('mail')}
+          openLabel="Postfach"
+        >
+          {(mail.data?.mails ?? []).length === 0 ? (
+            mail.loading ? <Loading /> : <div className="sx-meta">Nichts Wichtiges.</div>
+          ) : (
+            <div className="hc-list">
+              {mail.data!.mails.slice(0, 3).map((m) => (
+                <div className="hc-li" key={m.id}>
+                  <span className="hc-li__main">
+                    <b>{m.subject}</b>
+                    <span className="sx-meta">
+                      {m.sender} · {relativeTime(m.receivedAt)}
+                    </span>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+
+        <Card
+          title="Projekte"
+          note={vault.data?.counts ? `${vault.data.counts.openTasks} offen` : undefined}
+          onOpen={() => onOpen('vault')}
+          openLabel="Second Brain"
+        >
+          {projects.length === 0 ? (
+            vault.loading ? <Loading /> : <div className="sx-meta">Keine offenen Punkte.</div>
+          ) : (
+            <div className="hc-bars">
+              {projects.slice(0, 4).map((p) => (
+                <div className="hc-bar" key={p.name}>
+                  <span>{p.name}</span>
+                  <b className="num">{p.open}</b>
+                  <i style={{ ['--v' as string]: `${(p.open / (projects[0].open || 1)) * 100}%` }} />
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <div className="hc hc--study">
+        <StudyPlan
+          data={studyPlan.data}
+          loading={studyPlan.loading}
+          dayPlan={dayPlan.data}
+          onChange={() => {
+            studyPlan.reload()
+            dayPlan.reload()
+          }}
+        />
+      </div>
     </div>
   )
 }

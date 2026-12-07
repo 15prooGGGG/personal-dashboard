@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { DayPlanData, PlanDay } from './DayPlan.tsx'
 
 // ===========================================================================
-// Lernplan unter dem Stapel: links die Klausuren mit Themen-Fortschritt
+// Lernplan unten auf der Startseite: links die Klausuren mit Themen-Fortschritt
 // (Checklisten-Notiz je Klausur im Vault), rechts die Woche mit den
 // automatisch verteilten Lernblöcken. Klick auf einen Block streicht ihn –
 // die Zeit rutscht dann in die nächste freie Lücke. Gerechnet wird alles in
