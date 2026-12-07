@@ -2559,8 +2559,7 @@ code {
 .ov-kpi__n { font-size: 0.8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Raster */
-.ov-main { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; }
-.ov-side { display: flex; flex-direction: column; gap: 20px; }
+.ov-side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 .ov-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
 
 /* Karten der Startseite */
@@ -2616,29 +2615,37 @@ code {
 .dr-now:hover { border-color: var(--line-strong); }
 .dr-now:active { transform: scale(0.97); }
 
-/* Zeitleiste „Heute“ – große Uhrzeiten links, Vergangenes blass, Jetzt markiert */
-.tl { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-.tl-row { display: grid; grid-template-columns: 3.6em 10px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 11px 0; border-top: 1px solid var(--line); transition: opacity var(--dur-base) var(--ease-out); }
-.tl-row:first-child { border-top: 0; }
-.tl-row.is-past { opacity: 0.42; }
-.tl-time { font-size: 1.05rem; color: var(--muted); }
-.tl-row.is-live .tl-time { color: var(--ink); font-weight: 600; }
-.tl-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
-.tl-main { display: flex; flex-direction: column; min-width: 0; }
-.tl-main b { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-main .sx-meta { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-tag { font-size: 0.72rem; font-weight: 500; padding: 3px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-soft); white-space: nowrap; }
-.tl-tag:empty { display: none; }
-.tl-row.is-study .tl-dot, .tl-row.is-event .tl-dot { background: var(--accent); }
-.tl-row.is-study .tl-tag, .tl-row.is-event .tl-tag { background: var(--accent-wash); color: var(--accent-deep); }
-.tl-row.is-gym .tl-dot, .tl-row.is-free .tl-dot { background: var(--good); }
-.tl-row.is-work .tl-dot { background: var(--amber); }
-.tl-row.is-cancelled .tl-dot { background: var(--warm); }
-.tl-row.is-cancelled b { text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--warm) 60%, transparent); }
-.tl-row.is-cancelled .tl-tag { background: color-mix(in srgb, var(--warm) 14%, transparent); color: var(--warm); }
-.tl-row.is-clash .tl-tag { box-shadow: 0 0 0 1.5px var(--down); }
-.tl-row.is-live .tl-dot { background: var(--accent); box-shadow: 0 0 0 4px var(--accent-wash); }
-.tl-row.is-live .tl-tag { background: var(--ink); color: var(--shell); }
+/* Tagesregler (DayRuler.tsx) – der Tag als Leiste mit echten Zeitspannen */
+.dr-ruler { position: relative; height: 150px; touch-action: none; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.dr-track { position: absolute; left: 0; right: 0; top: 70px; height: 46px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); overflow: hidden; }
+.dr-past { position: absolute; left: 0; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--hatch-bg) 0 4px, transparent 4px 9px); border-right: 1.5px solid var(--accent); }
+.dr-blk { position: absolute; top: 7px; bottom: 7px; border-radius: 9px; font-size: 0.7rem; font-weight: 600; padding: 0 7px; display: flex; align-items: center; white-space: nowrap; overflow: hidden; transition: filter 0.25s var(--ease-out), transform 0.25s var(--ease-out); }
+.dr-blk.is-school { background: color-mix(in srgb, var(--warm) 16%, var(--surface)); color: color-mix(in srgb, var(--warm) 80%, var(--ink)); }
+.dr-blk.is-break { background: var(--surface-2); color: var(--muted); }
+.dr-blk.is-free { background: color-mix(in srgb, var(--good) 12%, var(--surface)); color: color-mix(in srgb, var(--good) 70%, var(--ink)); }
+.dr-blk.is-sleep { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent-deep); }
+.dr-blk.is-hit { transform: scaleY(1.12); filter: saturate(1.4); }
+.dr-blk.is-morning { background: color-mix(in srgb, var(--amber) 16%, var(--surface)); color: color-mix(in srgb, var(--amber) 70%, var(--ink)); }
+.dr-blk.is-commute { background: var(--surface-2); color: var(--muted); }
+.dr-blk.is-cancelled { z-index: 1; background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warm) 12%, transparent) 0 4px, transparent 4px 8px); color: var(--muted); text-decoration: line-through; border: 1px dashed color-mix(in srgb, var(--warm) 40%, transparent); }
+.dr-blk.is-gym { z-index: 2; background: color-mix(in srgb, var(--good) 26%, var(--surface)); color: color-mix(in srgb, var(--good) 60%, var(--ink)); }
+.dr-blk.is-event { z-index: 2; background: var(--accent-wash); color: var(--accent-deep); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent); }
+.dr-blk.is-work { z-index: 2; background: color-mix(in srgb, var(--butter) 40%, var(--surface)); color: var(--ink); }
+.dr-blk.is-study { z-index: 2; background: color-mix(in srgb, var(--accent) 24%, var(--surface)); color: var(--accent-deep); }
+.dr-blk.is-clash { box-shadow: 0 0 0 2px var(--down); }
+.dr-ticks { position: absolute; left: 0; right: 0; top: 124px; height: 20px; font-size: 0.7rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dr-ticks span { position: absolute; translate: -50% 0; }
+.dr-knob { position: absolute; top: 58px; width: 2px; height: 70px; background: var(--ink); translate: -1px 0; pointer-events: none; }
+.dr-knob::before { content: ''; position: absolute; top: -6px; left: 50%; translate: -50% 0; width: 12px; height: 12px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--shell); }
+.dr-readout { position: absolute; top: 0; translate: -50% 0; padding: 7px 12px; border-radius: 12px; background: var(--ink); color: var(--shell); font-size: 0.82rem; white-space: nowrap; pointer-events: none; box-shadow: 0 12px 24px -14px rgba(20, 22, 26, 0.6); display: flex; align-items: baseline; gap: 10px; }
+.dr-readout b { font-family: 'Outfit', sans-serif; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dr-readout span { opacity: 0.8; }
+.dp-facts .dr-now { margin-left: auto; }
+.dp .dr-ruler { margin-top: 4px; }
+/* In der Karte: Leiste und Knopf-Rand vom Kartenhintergrund absetzen. */
+.hc .dr-track { background: var(--shell); }
+.hc .dr-knob::before { box-shadow: 0 0 0 4px var(--surface); }
+@media (max-width: 760px) { .dr-blk { font-size: 0; } }
 
 /* Tagesplan (DayPlan.tsx) */
 .dp { display: flex; flex-direction: column; gap: 14px; }
@@ -2658,7 +2665,7 @@ code {
 .dp-dot.is-ahead { background: var(--amber); }
 .dp-facts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; color: var(--muted); font-size: 0.9rem; }
 .dp-fact b { font-family: 'Outfit', sans-serif; font-weight: 600; font-size: 1.15rem; color: var(--ink); font-variant-numeric: tabular-nums; margin-right: 2px; }
-.dp-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dp-list { list-style: none; margin: -14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .dp-item { display: flex; gap: 10px; align-items: baseline; font-size: 0.88rem; line-height: 1.45; color: var(--ink-soft); }
 .dp-item > i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); translate: 0 -1px; }
 .dp-item b { color: var(--ink); font-weight: 600; }
@@ -2684,8 +2691,7 @@ code {
 .dp-ai-off { margin: 0; font-size: 0.8rem; color: var(--muted); }
 
 @media (max-width: 1100px) {
-  .ov-main { grid-template-columns: minmax(0, 1fr); }
-  .ov-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .ov-side { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .ov-trio { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 }
 @media (max-width: 760px) {
@@ -2697,7 +2703,6 @@ code {
   .ov-kpi:nth-child(n + 3) { border-top: 1px solid var(--line); }
   .ov-kpi__v { font-size: 1.45rem; }
   .hc { padding: 18px; }
-  .tl-row { grid-template-columns: 3.2em 8px minmax(0, 1fr) auto; gap: 10px; }
 }
 
 /* Bewegung ----------------------------------------------------------------- */

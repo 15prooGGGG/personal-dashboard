@@ -1,25 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import DayRuler from './DayRuler.tsx'
+import type { RulerBlock, RulerKind } from './DayRuler.tsx'
 
 // ===========================================================================
-// Tagesplan auf der Startseite: Tage zum Umschalten, die drei Eckdaten
-// (aufstehen, Schule, ins Bett), der Tag als senkrechte Zeitleiste und
-// darunter Empfehlungen (Entfall, früher Schluss) und Warner, wenn ein Termin
-// die Routine sprengt.
+// Tagesplan oben auf der Startseite: Tage zum Umschalten, die drei Eckdaten
+// (aufstehen, Schule, ins Bett), der Tagesregler und darunter Empfehlungen
+// (Entfall, früher Schluss) und Warner, wenn ein Termin die Routine sprengt.
 // Alles kommt fertig gerechnet aus /api/dayplan (server/day-plan.js).
 // ===========================================================================
 
-export type BlockKind =
-  | 'school' | 'break' | 'free' | 'sleep' | 'morning' | 'commute'
-  | 'cancelled' | 'gym' | 'event' | 'work' | 'study'
-
-/** Schild rechts in der Zeitleiste – Pausen und Schlaf tauchen gar nicht auf. */
-const TAG: Partial<Record<BlockKind, string>> = {
-  school: 'Schule', free: 'frei', morning: 'Morgen', commute: 'Weg', cancelled: 'entfällt',
-  gym: 'Training', event: 'Termin', work: 'Arbeit', study: 'Lernblock'
-}
-
 export interface PlanBlock {
-  kind: BlockKind
+  kind: RulerKind
   title: string
   start: number
   end: number
@@ -174,11 +165,7 @@ function AiCoach({ day, ai, onReload }: { day: PlanDay; ai: NonNullable<DayPlanD
 
 export default function DayPlan({ data, loading, onReload }: { data: DayPlanData | null; loading: boolean; onReload: () => void }) {
   const [sel, setSel] = useState(0)
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(t)
-  }, [])
+  const home = useRef<(() => void) | null>(null)
   const days = data?.days ?? []
   const day = days[Math.min(sel, days.length - 1)]
 
@@ -192,19 +179,14 @@ export default function DayPlan({ data, loading, onReload }: { data: DayPlanData
   }
 
   const clashing = new Set(day.warnings.map((w) => w.event))
-  // Bis 03:00 zählt die Nacht noch zum Vortag (Blöcke nach Mitternacht > 1440).
-  let nowMin = now.getHours() * 60 + now.getMinutes()
-  if (nowMin < 180) nowMin += 1440
-  const isToday = day.inDays === 0
-  const rows = day.blocks
-    .filter((b) => b.kind !== 'break' && b.kind !== 'sleep' && b.end > b.start)
-    .sort((a, b) => a.start - b.start || b.end - a.end)
-    .map((b) => ({
-      ...b,
-      past: isToday && b.end <= nowMin,
-      live: isToday && b.start <= nowMin && nowMin < b.end,
-      clash: clashing.has(b.title) && (b.kind === 'event' || b.kind === 'gym' || b.kind === 'work')
-    }))
+  const blocks: RulerBlock[] = day.blocks.map((b) => ({
+    start: b.start,
+    end: b.end,
+    name: b.title,
+    kind: b.kind,
+    info: b.info ?? `${b.startTime}–${b.endTime}`,
+    clash: clashing.has(b.title) && (b.kind === 'event' || b.kind === 'gym' || b.kind === 'work')
+  }))
   // Warner der anderen Tage: der Grund, warum der Plan Tage im Voraus zeigt.
   const ahead = (data?.warnings ?? []).filter((w) => w.date !== day.date).slice(0, 3)
   const title = day.inDays === 0 ? 'Dein Tag' : day.inDays === 1 ? 'Dein Morgen' : `Dein ${day.weekday}`
@@ -255,30 +237,14 @@ export default function DayPlan({ data, loading, onReload }: { data: DayPlanData
             {c.title}
           </span>
         ))}
+        <button className="dr-now" onClick={() => home.current?.()}>
+          {day.inDays === 0 ? 'Jetzt' : 'Aufstehen'}
+        </button>
       </div>
 
       {data?.ai && <AiCoach day={day} ai={data.ai} onReload={onReload} />}
 
-      {rows.length > 0 ? (
-        <ol className="tl" aria-label="Ablauf">
-          {rows.map((b) => (
-            <li
-              key={`${b.kind}-${b.start}-${b.title}`}
-              className={`tl-row is-${b.kind}${b.past ? ' is-past' : ''}${b.live ? ' is-live' : ''}${b.clash ? ' is-clash' : ''}`}
-            >
-              <time className="tl-time num">{b.startTime}</time>
-              <i className="tl-dot" aria-hidden />
-              <span className="tl-main">
-                <b>{b.title}</b>
-                <span className="sx-meta">{b.info ?? `bis ${b.endTime}`}</span>
-              </span>
-              <span className="tl-tag">{b.live ? 'jetzt' : TAG[b.kind] ?? ''}</span>
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <div className="sx-meta">Nichts geplant.</div>
-      )}
+      <DayRuler blocks={blocks} bedtime={day.bedtime.min} isToday={day.inDays === 0} startAt={day.wake.min} homeRef={home} />
 
       {(day.warnings.length > 0 || day.notes.length > 0 || ahead.length > 0) && (
         <ul className="dp-list">
