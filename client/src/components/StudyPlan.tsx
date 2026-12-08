@@ -26,6 +26,8 @@ export interface StudyExam {
   doneMin: number
   plannedMin: number
   missingMin: number
+  /** Tage im Lernfenster, an denen Termine keinen Platz lassen */
+  blockedDays?: string[]
 }
 export interface StudyBlock {
   id: string
@@ -193,6 +195,11 @@ export default function StudyPlan({
                     <span className="lp-chips">
                       {chip(e)}
                       {e.missingMin > 0 && <span className="lp-chip is-warn">{hours(e.missingMin)} Std fehlen</span>}
+                      {(e.blockedDays?.length ?? 0) > 0 && (
+                        <span className="lp-chip is-warn" title="Termine füllen diese Tage, dort ist kein Lernblock möglich">
+                          Kein Platz: {e.blockedDays!.map((d) => `${weekday(d)} ${ddmm(d)}`).join(', ')}
+                        </span>
+                      )}
                     </span>
                   </span>
                 </button>
