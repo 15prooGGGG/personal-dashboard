@@ -34,7 +34,13 @@ export const config = {
   calendar: {
     username: env('ICLOUD_CALDAV_USERNAME'),
     password: env('ICLOUD_CALDAV_APP_PASSWORD'),
-    calendarName: env('ICLOUD_CALENDAR_NAME')
+    // Leer = alle Kalender. Sonst kommagetrennt, Teil des Namens genügt.
+    calendarNames: list('ICLOUD_CALENDAR_NAME', []),
+    // Kalender, die das Dashboard nie liest (exakter Name, Groß/klein egal).
+    // „Stundenplan“ ist der Import für das iPhone: Den Unterricht kennt das
+    // Dashboard schon selbst (inkl. Vertretungsplan), sonst stünde jede
+    // Stunde doppelt im Tagesplan und löste Kollisionswarnungen aus.
+    ignoreCalendars: list('ICLOUD_CALENDAR_IGNORE', ['Stundenplan'])
   },
   mail: {
     username: env('ICLOUD_IMAP_USERNAME'),

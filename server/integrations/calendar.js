@@ -11,6 +11,18 @@ const TTL = 5 * 60 * 1000
 const WINDOW_DAYS = 14
 let cache = null
 
+// Welche Kalender gelesen werden: ohne ICLOUD_CALENDAR_NAME alle (auch neue
+// wie „Webseiten Business“), sonst jeder, dessen Name einen der Einträge
+// enthält. Ignorierte Kalender fallen immer raus.
+export function selectCalendars(calendars, { calendarNames = [], ignoreCalendars = [] } = {}) {
+  const name = (c) => (c.displayName || '').trim().toLowerCase()
+  const wanted = calendarNames.map((n) => n.toLowerCase())
+  const ignored = new Set(ignoreCalendars.map((n) => n.trim().toLowerCase()))
+  return calendars.filter(
+    (c) => !ignored.has(name(c)) && (!wanted.length || wanted.some((w) => name(c).includes(w)))
+  )
+}
+
 // Alle Termine im Fenster, Wiederholungen einzeln aufgelöst (für den Tagesplan).
 export async function fetchCalendarOccurrences() {
   if (!isConfigured.calendar) return { configured: false, events: [] }
@@ -27,11 +39,7 @@ export async function fetchCalendarOccurrences() {
       defaultAccountType: 'caldav'
     })
 
-    let calendars = await client.fetchCalendars()
-    if (config.calendar.calendarName) {
-      const wanted = config.calendar.calendarName.toLowerCase()
-      calendars = calendars.filter((c) => (c.displayName || '').toLowerCase().includes(wanted))
-    }
+    const calendars = selectCalendars(await client.fetchCalendars(), config.calendar)
 
     const now = new Date()
     const end = new Date(now.getTime() + WINDOW_DAYS * 86_400_000)
